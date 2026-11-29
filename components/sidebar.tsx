@@ -223,7 +223,7 @@ function CampaignItem({
           e.stopPropagation();
           onDelete();
         }}
-        className="opacity-0 group-hover:opacity-100 text-[var(--muted)] hover:text-red-400 transition-opacity flex items-center justify-center w-(--tap) h-(--tap) -my-1 -mr-2 shrink-0"
+        className="opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--muted)] hover:text-red-400 transition-opacity flex items-center justify-center w-(--tap) h-(--tap) -my-1 -mr-2 shrink-0"
         aria-label="Abandon adventure"
       >
         <TrashIcon className="w-3.5 h-3.5" />
