@@ -291,14 +291,14 @@ function ClassPickerModal({
               value={name}
               maxLength={40}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-sm text-zinc-100
+              className="w-full min-h-(--tap) bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-base text-zinc-100
                          outline-none focus:border-[var(--accent)]/50"
             />
           </label>
           <fieldset>
-            <span className="text-xs uppercase tracking-wider text-[var(--muted)] block mb-2">
+            <legend className="text-xs uppercase tracking-wider text-[var(--muted)] block mb-2">
               Class
-            </span>
+            </legend>
             <div className="grid grid-cols-1 gap-1.5">
               {CLASSES.map((c) => (
                 <label
