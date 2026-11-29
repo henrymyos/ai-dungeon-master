@@ -908,7 +908,7 @@ function CinematicView({
               {userAction.content}
               {!busy && (
                 <div className="absolute top-1.5 right-1.5 flex items-center gap-1
-                                opacity-0 group-hover:opacity-100 transition-opacity">
+                                opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={() => {
                       setEditText(userAction.content);
@@ -967,7 +967,7 @@ function CinematicView({
           {assistantPersistedId && !busy && (
             <div
               className="absolute top-2 right-2 flex items-center gap-1
-                         opacity-0 group-hover:opacity-100 transition-opacity"
+                         opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
             >
               {userAction && (
                 <button
@@ -1349,7 +1349,7 @@ function NarrationCard({
           className="absolute top-2 right-2 text-xs uppercase tracking-wider
                      text-[var(--muted)] hover:text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)]/40
                      bg-[#100c08]/80 backdrop-blur-sm px-2 py-0.5 rounded
-                     opacity-0 group-hover:opacity-100 transition-opacity"
+                     opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
         >
           Branch
         </button>
