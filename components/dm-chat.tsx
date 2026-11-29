@@ -1164,11 +1164,11 @@ function ShareModal({
                   readOnly
                   value={url}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="flex-1 bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-xs font-mono text-zinc-100 outline-none"
+                  className="flex-1 min-w-0 min-h-(--tap) bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-xs max-sm:text-base font-mono text-zinc-100 outline-none"
                 />
                 <button
                   onClick={copy}
-                  className="px-3 py-2 text-xs rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 transition-all"
+                  className="min-h-(--tap) px-3 py-2 text-xs rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 transition-all"
                 >
                   {copied ? "Copied" : "Copy"}
                 </button>
@@ -1176,7 +1176,7 @@ function ShareModal({
               <button
                 disabled={busy}
                 onClick={revoke}
-                className="text-xs text-red-400/80 hover:text-red-300 transition-colors"
+                className="min-h-(--tap) text-xs text-red-400/80 hover:text-red-300 transition-colors"
               >
                 Revoke link
               </button>
