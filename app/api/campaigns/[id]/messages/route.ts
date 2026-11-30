@@ -29,6 +29,9 @@ export async function GET(
     .select("id, campaign_id, role, content, scene, created_at")
     .eq("campaign_id", id)
     .order("created_at", { ascending: true });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't load the story.", error.message);
+    return NextResponse.json({ error: "Couldn't load the story." }, { status: 500 });
+  }
   return NextResponse.json({ messages: (data ?? []) as DmMessageRow[] });
 }

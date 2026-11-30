@@ -15,6 +15,9 @@ export async function DELETE(
     .delete()
     .eq("id", id)
     .eq("user_id", userId);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't delete the adventure.", error.message);
+    return NextResponse.json({ error: "Couldn't delete the adventure." }, { status: 500 });
+  }
   return NextResponse.json({ success: true });
 }

@@ -39,7 +39,10 @@ export async function GET() {
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't load your adventures.", error.message);
+    return NextResponse.json({ error: "Couldn't load your adventures." }, { status: 500 });
+  }
   return NextResponse.json({ campaigns: (data ?? []) as DmCampaign[] });
 }
 
@@ -111,7 +114,8 @@ export async function POST(req: Request) {
   const setupErr = setup.find((r) => r.error)?.error;
   if (setupErr) {
     await admin.from("dm_campaigns").delete().eq("id", campaign.id);
-    return NextResponse.json({ error: setupErr.message }, { status: 500 });
+    console.error("Couldn't start the adventure.", setupErr.message);
+    return NextResponse.json({ error: "Couldn't start the adventure." }, { status: 500 });
   }
   const arc = await arcPromise;
   if (arc) {
