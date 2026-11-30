@@ -4,6 +4,12 @@ import { getUserId } from "@/lib/user";
 
 export const runtime = "nodejs";
 
+/** Unwraps a Supabase result, throwing its error so the fork can roll back. */
+function ok<T>(res: { data: T; error: unknown }): T {
+  if (res.error) throw res.error;
+  return res.data;
+}
+
 /**
  * Fork a campaign at a specific message. The new campaign:
  *   - inherits the source's title (prefixed "Fork of "), summary, time,
@@ -71,98 +77,121 @@ export async function POST(
     return NextResponse.json({ error: "Fork failed" }, { status: 500 });
   const newId = cloned.id as string;
 
-  // 4. Clone the character row.
-  const { data: ch } = await admin
-    .from("dm_characters")
-    .select(
-      "name, class, hp, max_hp, attributes, inventory, skills, portrait_url, portrait_hash",
-    )
-    .eq("campaign_id", id)
-    .single();
-  if (ch) {
-    await admin
-      .from("dm_characters")
-      .insert({ campaign_id: newId, ...ch });
-  } else {
-    await admin.from("dm_characters").insert({ campaign_id: newId });
-  }
+  // Steps 4-7 copy the rest. A failed read or write would leave a fork with
+  // a missing sheet or history, so undo the whole fork instead (every child
+  // table cascades on campaign delete).
+  try {
+    // 4. Clone the character row.
+    const ch = ok(
+      await admin
+        .from("dm_characters")
+        .select(
+          "name, class, hp, max_hp, attributes, inventory, skills, portrait_url, portrait_hash",
+        )
+        .eq("campaign_id", id)
+        .maybeSingle(),
+    );
+    ok(
+      await admin
+        .from("dm_characters")
+        .insert({ campaign_id: newId, ...(ch ?? {}) }),
+    );
 
-  // 5. Copy messages up to and including the fork point.
-  const { data: msgs } = await admin
-    .from("dm_messages")
-    .select(
-      "role, content, scene, created_at, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
-    )
-    .eq("campaign_id", id)
-    .lte("id", msgIdNum)
-    .order("created_at", { ascending: true });
-  if (msgs && msgs.length > 0) {
-    const rows = msgs.map((m) => ({ campaign_id: newId, ...m }));
-    await admin.from("dm_messages").insert(rows);
-  }
-
-  // 6. Copy NPCs / locations / lore / quests.
-  const childCopiers: { from: string; cols: string[] }[] = [
-    {
-      from: "dm_npcs",
-      cols: [
-        "name",
-        "description",
-        "attitude",
-        "relationship",
-        "notes",
-        "first_seen_at",
-        "last_seen_at",
-      ],
-    },
-    {
-      from: "dm_locations",
-      cols: [
-        "name",
-        "description",
-        "notes",
-        "first_visited_at",
-        "last_visited_at",
-      ],
-    },
-    { from: "dm_lore", cols: ["fact", "created_at"] },
-    {
-      from: "dm_quests",
-      cols: ["name", "description", "status", "notes", "created_at", "updated_at"],
-    },
-  ];
-  for (const { from, cols } of childCopiers) {
-    const { data } = await admin
-      .from(from)
-      .select(cols.join(", "))
-      .eq("campaign_id", id);
-    const rows = (data as Record<string, unknown>[] | null) ?? [];
-    if (rows.length > 0) {
-      const scoped = rows.map((row) => ({ ...row, campaign_id: newId }));
-      await admin.from(from).insert(scoped);
+    // 5. Copy messages up to and including the fork point.
+    const msgs = ok(
+      await admin
+        .from("dm_messages")
+        .select(
+          "role, content, scene, created_at, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
+        )
+        .eq("campaign_id", id)
+        .lte("id", msgIdNum)
+        .order("created_at", { ascending: true }),
+    );
+    if (msgs && msgs.length > 0) {
+      const rows = msgs.map((m) => ({ campaign_id: newId, ...m }));
+      ok(await admin.from("dm_messages").insert(rows));
     }
-  }
 
-  // 7. Copy statuses (scoped to the new character).
-  const { data: newChar } = await admin
-    .from("dm_characters")
-    .select("id")
-    .eq("campaign_id", newId)
-    .single();
-  const { data: oldChar } = await admin
-    .from("dm_characters")
-    .select("id")
-    .eq("campaign_id", id)
-    .single();
-  if (newChar && oldChar) {
-    const { data: statuses } = await admin
-      .from("dm_statuses")
-      .select("name, kind, description, expires_at_minutes, created_at")
-      .eq("character_id", oldChar.id);
-    if (statuses && statuses.length > 0) {
-      const rows = statuses.map((s) => ({ ...s, character_id: newChar.id }));
-      await admin.from("dm_statuses").insert(rows);
+    // 6. Copy NPCs / locations / lore / quests.
+    const childCopiers: { from: string; cols: string[] }[] = [
+      {
+        from: "dm_npcs",
+        cols: [
+          "name",
+          "description",
+          "attitude",
+          "relationship",
+          "notes",
+          "first_seen_at",
+          "last_seen_at",
+        ],
+      },
+      {
+        from: "dm_locations",
+        cols: [
+          "name",
+          "description",
+          "notes",
+          "first_visited_at",
+          "last_visited_at",
+        ],
+      },
+      { from: "dm_lore", cols: ["fact", "created_at"] },
+      {
+        from: "dm_quests",
+        cols: [
+          "name",
+          "description",
+          "status",
+          "notes",
+          "created_at",
+          "updated_at",
+        ],
+      },
+    ];
+    for (const { from, cols } of childCopiers) {
+      const data = ok(
+        await admin.from(from).select(cols.join(", ")).eq("campaign_id", id),
+      );
+      const rows = (data as Record<string, unknown>[] | null) ?? [];
+      if (rows.length > 0) {
+        const scoped = rows.map((row) => ({ ...row, campaign_id: newId }));
+        ok(await admin.from(from).insert(scoped));
+      }
     }
+
+    // 7. Copy statuses (scoped to the new character).
+    const newChar = ok(
+      await admin
+        .from("dm_characters")
+        .select("id")
+        .eq("campaign_id", newId)
+        .maybeSingle(),
+    );
+    const oldChar = ok(
+      await admin
+        .from("dm_characters")
+        .select("id")
+        .eq("campaign_id", id)
+        .maybeSingle(),
+    );
+    if (newChar && oldChar) {
+      const statuses = ok(
+        await admin
+          .from("dm_statuses")
+          .select("name, kind, description, expires_at_minutes, created_at")
+          .eq("character_id", oldChar.id),
+      );
+      if (statuses && statuses.length > 0) {
+        const rows = statuses.map((s) => ({ ...s, character_id: newChar.id }));
+        ok(await admin.from("dm_statuses").insert(rows));
+      }
+    }
+  } catch (e) {
+    console.error("fork copy failed", e);
+    await admin.from("dm_campaigns").delete().eq("id", newId);
+    return NextResponse.json({ error: "Fork failed" }, { status: 500 });
   }
 
   return NextResponse.json({ campaign: cloned });
