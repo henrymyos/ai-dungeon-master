@@ -65,7 +65,14 @@ export async function POST(
     return NextResponse.json({ deleted: [], lastUserAction: null });
   }
 
-  await admin.from("dm_messages").delete().in("id", toDelete);
+  // A failed delete must not report success: the client would replay the
+  // action on top of the turn that is still there.
+  const { error: delErr } = await admin
+    .from("dm_messages")
+    .delete()
+    .in("id", toDelete);
+  if (delErr)
+    return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
   await admin
     .from("dm_campaigns")
     .update({ updated_at: new Date().toISOString() })

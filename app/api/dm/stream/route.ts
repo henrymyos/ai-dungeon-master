@@ -82,9 +82,17 @@ export async function POST(req: Request) {
     .eq("role", "user");
 
   // Persist the player turn immediately.
-  await admin
+  // Stop before calling Claude if the turn can't be saved: otherwise the
+  // reply is paid for but the player's action is missing from the log.
+  const { error: turnErr } = await admin
     .from("dm_messages")
     .insert({ campaign_id: campaignId, role: "user", content: action });
+  if (turnErr) {
+    return new Response(JSON.stringify({ error: "Could not save your turn." }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   // Auto-title on first action.
   let nextTitle: string | null = null;
