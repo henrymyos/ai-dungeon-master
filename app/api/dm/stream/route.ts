@@ -290,7 +290,7 @@ export async function POST(req: Request) {
         }
 
         if (accumulatedText.length > 0) {
-          await admin.from("dm_messages").insert({
+          const { error: saveErr } = await admin.from("dm_messages").insert({
             campaign_id: campaignId,
             role: "assistant",
             content: accumulatedText,
@@ -307,6 +307,8 @@ export async function POST(req: Request) {
             cache_read_tokens: totals.cache_read_tokens,
             cache_creation_tokens: totals.cache_creation_tokens,
           });
+          // Tell the player now; otherwise the reply vanishes on reload.
+          if (saveErr) throw new Error("The DM's reply couldn't be saved.");
         }
 
         send({ type: "usage", usage: totals });
