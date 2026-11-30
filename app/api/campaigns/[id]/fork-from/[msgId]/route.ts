@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
+import { forkSummaryCursor } from "@/lib/fork";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,8 @@ function ok<T>(res: { data: T; error: unknown }): T {
 
 /**
  * Fork a campaign at a specific message. The new campaign:
- *   - inherits the source's title (prefixed "Fork of "), summary, time,
+ *   - inherits the source's title (prefixed "Fork of "), recap (only
+ *     when it ends at or before the fork point), time,
  *     weather, story arc, current beat
  *   - copies the player's character and skills/inventory exactly
  *   - copies all NPCs, locations, lore, statuses, quests
@@ -63,8 +65,8 @@ export async function POST(
     .insert({
       user_id: userId,
       title: newTitle.slice(0, 120),
-      summary: source.summary,
-      summary_through_message_id: source.summary_through_message_id,
+      // The recap is set after the messages copy (step 5): its cursor must
+      // point at the fork's own message ids, not the source's.
       time_minutes: source.time_minutes,
       day_count: source.day_count,
       weather: source.weather,
@@ -102,15 +104,38 @@ export async function POST(
       await admin
         .from("dm_messages")
         .select(
-          "role, content, scene, created_at, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
+          "id, role, content, scene, created_at, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
         )
         .eq("campaign_id", id)
         .lte("id", msgIdNum)
         .order("created_at", { ascending: true }),
     );
     if (msgs && msgs.length > 0) {
-      const rows = msgs.map((m) => ({ campaign_id: newId, ...m }));
-      ok(await admin.from("dm_messages").insert(rows));
+      const rows = msgs.map((m) => {
+        const row: Record<string, unknown> = { ...m, campaign_id: newId };
+        delete row.id; // the fork's rows get their own ids
+        return row;
+      });
+      const inserted = ok(
+        await admin.from("dm_messages").insert(rows).select("id"),
+      );
+      // ids are assigned in insert order; sort in case rows come back otherwise.
+      const newIds = (inserted ?? []).map((r) => r.id as number).sort((a, b) => a - b);
+      const cursor = forkSummaryCursor(
+        source.summary_through_message_id,
+        msgs.map((m) => m.id as number),
+        newIds,
+      );
+      if (cursor != null) {
+        ok(
+          await admin
+            .from("dm_campaigns")
+            .update({ summary: source.summary, summary_through_message_id: cursor })
+            .eq("id", newId),
+        );
+        cloned.summary = source.summary;
+        cloned.summary_through_message_id = cursor;
+      }
     }
 
     // 6. Copy NPCs / locations / lore / quests.
