@@ -86,7 +86,7 @@ export async function POST(
       await admin
         .from("dm_characters")
         .select(
-          "name, class, hp, max_hp, attributes, inventory, skills, portrait_url, portrait_hash",
+          "name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash",
         )
         .eq("campaign_id", id)
         .maybeSingle(),
