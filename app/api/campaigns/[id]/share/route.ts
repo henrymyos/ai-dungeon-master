@@ -50,9 +50,12 @@ export async function DELETE(
   if (!owned)
     return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  await db()
+  // Only report "revoked" once it is: a silent failure leaves the link public.
+  const { error } = await db()
     .from("dm_campaigns")
     .update({ share_token: null })
     .eq("id", id);
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }
