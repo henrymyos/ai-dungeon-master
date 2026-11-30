@@ -27,7 +27,7 @@ const STREAM_WINDOW_MS = 60 * 60 * 1000;
 
 const Body = z.object({
   campaignId: z.string().uuid(),
-  action: z.string().min(1).max(2000),
+  action: z.string().trim().min(1).max(2000),
 });
 
 export async function POST(req: Request) {
