@@ -34,8 +34,10 @@ export async function POST(
     .from("dm_campaigns")
     .update({ share_token: token })
     .eq("id", id);
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't create the share link.", error.message);
+    return NextResponse.json({ error: "Couldn't create the share link." }, { status: 500 });
+  }
   return NextResponse.json({ token });
 }
 
@@ -50,9 +52,14 @@ export async function DELETE(
   if (!owned)
     return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  await db()
+  // Only report "revoked" once it is: a silent failure leaves the link public.
+  const { error } = await db()
     .from("dm_campaigns")
     .update({ share_token: null })
     .eq("id", id);
+  if (error) {
+    console.error("Couldn't revoke the share link.", error.message);
+    return NextResponse.json({ error: "Couldn't revoke the share link." }, { status: 500 });
+  }
   return NextResponse.json({ success: true });
 }

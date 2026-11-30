@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
@@ -5,6 +6,13 @@ import { MarkdownAnswer } from "@/components/markdown-answer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// Share links are unlisted (the token is the only key), so keep them out of
+// search results and give the tab a name instead of the bare site title.
+export const metadata: Metadata = {
+  title: "Shared adventure",
+  robots: { index: false, follow: true },
+};
 
 export default async function SharePage({
   params,

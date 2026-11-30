@@ -27,7 +27,7 @@ const STREAM_WINDOW_MS = 60 * 60 * 1000;
 
 const Body = z.object({
   campaignId: z.string().uuid(),
-  action: z.string().min(1).max(2000),
+  action: z.string().trim().min(1).max(2000),
 });
 
 export async function POST(req: Request) {
@@ -82,9 +82,17 @@ export async function POST(req: Request) {
     .eq("role", "user");
 
   // Persist the player turn immediately.
-  await admin
+  // Stop before calling Claude if the turn can't be saved: otherwise the
+  // reply is paid for but the player's action is missing from the log.
+  const { error: turnErr } = await admin
     .from("dm_messages")
     .insert({ campaign_id: campaignId, role: "user", content: action });
+  if (turnErr) {
+    return new Response(JSON.stringify({ error: "Could not save your turn." }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   // Auto-title on first action.
   let nextTitle: string | null = null;
@@ -282,7 +290,7 @@ export async function POST(req: Request) {
         }
 
         if (accumulatedText.length > 0) {
-          await admin.from("dm_messages").insert({
+          const { error: saveErr } = await admin.from("dm_messages").insert({
             campaign_id: campaignId,
             role: "assistant",
             content: accumulatedText,
@@ -299,6 +307,8 @@ export async function POST(req: Request) {
             cache_read_tokens: totals.cache_read_tokens,
             cache_creation_tokens: totals.cache_creation_tokens,
           });
+          // Tell the player now; otherwise the reply vanishes on reload.
+          if (saveErr) throw new Error("The DM's reply couldn't be saved.");
         }
 
         send({ type: "usage", usage: totals });

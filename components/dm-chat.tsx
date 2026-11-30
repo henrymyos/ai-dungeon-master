@@ -908,7 +908,7 @@ function CinematicView({
               {userAction.content}
               {!busy && (
                 <div className="absolute top-1.5 right-1.5 flex items-center gap-1
-                                opacity-0 group-hover:opacity-100 transition-opacity">
+                                opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={() => {
                       setEditText(userAction.content);
@@ -967,7 +967,7 @@ function CinematicView({
           {assistantPersistedId && !busy && (
             <div
               className="absolute top-2 right-2 flex items-center gap-1
-                         opacity-0 group-hover:opacity-100 transition-opacity"
+                         opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
             >
               {userAction && (
                 <button
@@ -1164,11 +1164,11 @@ function ShareModal({
                   readOnly
                   value={url}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="flex-1 bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-xs font-mono text-zinc-100 outline-none"
+                  className="flex-1 min-w-0 min-h-(--tap) bg-zinc-900/60 border border-[var(--border)] rounded-md px-3 py-2 text-xs max-sm:text-base font-mono text-zinc-100 outline-none"
                 />
                 <button
                   onClick={copy}
-                  className="px-3 py-2 text-xs rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 transition-all"
+                  className="min-h-(--tap) px-3 py-2 text-xs rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 transition-all"
                 >
                   {copied ? "Copied" : "Copy"}
                 </button>
@@ -1176,7 +1176,7 @@ function ShareModal({
               <button
                 disabled={busy}
                 onClick={revoke}
-                className="text-xs text-red-400/80 hover:text-red-300 transition-colors"
+                className="min-h-(--tap) text-xs text-red-400/80 hover:text-red-300 transition-colors"
               >
                 Revoke link
               </button>
@@ -1349,7 +1349,7 @@ function NarrationCard({
           className="absolute top-2 right-2 text-xs uppercase tracking-wider
                      text-[var(--muted)] hover:text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)]/40
                      bg-[#100c08]/80 backdrop-blur-sm px-2 py-0.5 rounded
-                     opacity-0 group-hover:opacity-100 transition-opacity"
+                     opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
         >
           Branch
         </button>

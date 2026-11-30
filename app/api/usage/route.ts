@@ -35,8 +35,10 @@ export async function GET() {
     )
     .in("campaign_id", ids)
     .eq("role", "assistant");
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't load usage.", error.message);
+    return NextResponse.json({ error: "Couldn't load usage." }, { status: 500 });
+  }
 
   const totals = (data ?? []).reduce(
     (acc, r) => ({

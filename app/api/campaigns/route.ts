@@ -39,7 +39,10 @@ export async function GET() {
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't load your adventures.", error.message);
+    return NextResponse.json({ error: "Couldn't load your adventures." }, { status: 500 });
+  }
   return NextResponse.json({ campaigns: (data ?? []) as DmCampaign[] });
 }
 
@@ -88,7 +91,7 @@ export async function POST(req: Request) {
   const arcPromise = generateStoryArc(
     scenario ? `${scenario}\n\nOpening:\n${opening}` : opening,
   ).catch(() => null);
-  await Promise.all([
+  const setup = await Promise.all([
     admin.from("dm_messages").insert({
       campaign_id: campaign.id,
       role: "assistant",
@@ -106,6 +109,14 @@ export async function POST(req: Request) {
       backstory: body.backstory ?? null,
     }),
   ]);
+  // Without its opening or sheet the campaign is broken; drop it (children
+  // cascade) rather than hand back a half-made adventure.
+  const setupErr = setup.find((r) => r.error)?.error;
+  if (setupErr) {
+    await admin.from("dm_campaigns").delete().eq("id", campaign.id);
+    console.error("Couldn't start the adventure.", setupErr.message);
+    return NextResponse.json({ error: "Couldn't start the adventure." }, { status: 500 });
+  }
   const arc = await arcPromise;
   if (arc) {
     await admin

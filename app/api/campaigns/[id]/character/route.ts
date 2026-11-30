@@ -50,7 +50,7 @@ export async function GET(
 }
 
 const Patch = z.object({
-  name: z.string().min(1).max(40).optional(),
+  name: z.string().trim().min(1).max(40).optional(),
   class: z.enum(["Wanderer", "Fighter", "Rogue", "Mage", "Ranger"]).optional(),
   backstory: z.string().max(1000).optional(),
 });
@@ -93,8 +93,10 @@ export async function PATCH(
     .eq("campaign_id", id)
     .select()
     .single();
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Couldn't save the character.", error.message);
+    return NextResponse.json({ error: "Couldn't save the character." }, { status: 500 });
+  }
 
   // Class or name changes invalidate the portrait — regenerate in the
   // background so the response is snappy.

@@ -193,7 +193,30 @@ export async function refreshPortraitIfStale(
 /** Fire-and-forget wrapper: never awaited from request paths, so the
  *  stream isn't blocked on FLUX. Errors are swallowed. */
 export function refreshPortraitInBackground(campaignId: string): void {
-  refreshPortraitIfStale(campaignId).catch((e) =>
-    console.warn("portrait bg refresh failed", e),
-  );
+  runCoalesced(campaignId, () => refreshPortraitIfStale(campaignId));
+}
+
+// shortcut: per server instance only; a cross-instance lock would need a db row.
+const running = new Map<string, { again: boolean }>();
+
+/** Runs `job` for `key` unless one is already running. The client polls
+ *  every 3 s until a portrait exists, and each poll used to start another
+ *  paid FLUX call. A request that arrives mid-run queues one rerun, so a
+ *  gear change during generation still gets picked up (the rerun is a
+ *  cheap no-op when the signature hasn't changed). */
+export function runCoalesced(key: string, job: () => Promise<unknown>): void {
+  const state = running.get(key);
+  if (state) {
+    state.again = true;
+    return;
+  }
+  const me = { again: false };
+  running.set(key, me);
+  void (async () => {
+    do {
+      me.again = false;
+      await job().catch((e) => console.warn("portrait bg refresh failed", e));
+    } while (me.again);
+    running.delete(key);
+  })();
 }

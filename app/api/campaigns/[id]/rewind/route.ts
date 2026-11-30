@@ -38,8 +38,10 @@ export async function POST(
     .eq("campaign_id", id)
     .order("id", { ascending: false })
     .limit(6);
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("Rewind failed.", error.message);
+    return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
+  }
   const rows = (recent ?? []) as { id: number; role: string; content: string }[];
   if (rows.length === 0)
     return NextResponse.json({ deleted: [], lastUserAction: null });
@@ -65,7 +67,16 @@ export async function POST(
     return NextResponse.json({ deleted: [], lastUserAction: null });
   }
 
-  await admin.from("dm_messages").delete().in("id", toDelete);
+  // A failed delete must not report success: the client would replay the
+  // action on top of the turn that is still there.
+  const { error: delErr } = await admin
+    .from("dm_messages")
+    .delete()
+    .in("id", toDelete);
+  if (delErr) {
+    console.error("Rewind failed.", delErr.message);
+    return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
+  }
   await admin
     .from("dm_campaigns")
     .update({ updated_at: new Date().toISOString() })
