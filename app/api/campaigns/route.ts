@@ -88,7 +88,7 @@ export async function POST(req: Request) {
   const arcPromise = generateStoryArc(
     scenario ? `${scenario}\n\nOpening:\n${opening}` : opening,
   ).catch(() => null);
-  await Promise.all([
+  const setup = await Promise.all([
     admin.from("dm_messages").insert({
       campaign_id: campaign.id,
       role: "assistant",
@@ -106,6 +106,13 @@ export async function POST(req: Request) {
       backstory: body.backstory ?? null,
     }),
   ]);
+  // Without its opening or sheet the campaign is broken; drop it (children
+  // cascade) rather than hand back a half-made adventure.
+  const setupErr = setup.find((r) => r.error)?.error;
+  if (setupErr) {
+    await admin.from("dm_campaigns").delete().eq("id", campaign.id);
+    return NextResponse.json({ error: setupErr.message }, { status: 500 });
+  }
   const arc = await arcPromise;
   if (arc) {
     await admin
