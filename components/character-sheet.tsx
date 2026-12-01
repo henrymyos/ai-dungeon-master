@@ -215,6 +215,7 @@ function ClassPickerModal({
   const [name, setName] = useState(current.name);
   const [cls, setCls] = useState(current.class);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const mounted = useIsClient();
 
   // Reset the form when the modal opens or the character changes (adjusting state during render, per React docs).
@@ -224,6 +225,7 @@ function ClassPickerModal({
     if (open) {
       setName(current.name);
       setCls(current.class);
+      setSaveError(null);
     }
   }
 
@@ -241,16 +243,24 @@ function ClassPickerModal({
   async function save() {
     if (saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/character`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, class: cls }),
       });
-      if (!res.ok) throw new Error("Update failed");
+      if (!res.ok) {
+        // Show the server's reason (e.g. the hourly change limit) instead of failing silently.
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setSaveError(body?.error ?? "Couldn't save the character. Try again.");
+        return;
+      }
       const { character } = (await res.json()) as { character: DmCharacter };
       onUpdate(character);
       onClose();
+    } catch {
+      setSaveError("Couldn't save the character. Try again.");
     } finally {
       setSaving(false);
     }
@@ -331,6 +341,11 @@ function ClassPickerModal({
             Changing your class resets your HP and inventory to that class&apos;s
             starting kit — your story so far is preserved.
           </p>
+          {saveError && (
+            <p role="alert" className="text-xs text-red-300">
+              {saveError}
+            </p>
+          )}
         </div>
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--border)] bg-[#1a1410]/40">
           <button
