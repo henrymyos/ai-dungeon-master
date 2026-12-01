@@ -460,7 +460,11 @@ export function DmChat({
         `/api/campaigns/${campaignId}/fork-from/${messageId}`,
         { method: "POST" },
       );
-      if (!res.ok) throw new Error("Fork failed");
+      if (!res.ok) {
+        // Surface the server's reason (e.g. the hourly branch limit).
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Fork failed");
+      }
       const { campaign } = (await res.json()) as {
         campaign: { id: string };
       };

@@ -2,8 +2,14 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
 import { forkSummaryCursor } from "@/lib/fork";
+import { checkRate, rateLimitResponse } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
+
+// Each fork copies the whole history into new rows, so cap it like new adventures
+// to keep a script from filling the free-tier database.
+const FORK_LIMIT = 30;
+const FORK_WINDOW_MS = 60 * 60 * 1000;
 
 /** Unwraps a Supabase result, throwing its error so the fork can roll back. */
 function ok<T>(res: { data: T; error: unknown }): T {
@@ -29,6 +35,9 @@ export async function POST(
 ) {
   const { id, msgId } = await params;
   const userId = await getUserId();
+  const rl = checkRate(`fork:${userId}`, FORK_LIMIT, FORK_WINDOW_MS);
+  if (!rl.allowed)
+    return rateLimitResponse(rl, "You've hit the per-hour branch limit on the public demo.");
   const admin = db();
 
   // 1. Ownership + source row.
