@@ -8,8 +8,14 @@ import {
 } from "@/lib/db";
 import { getUserId } from "@/lib/user";
 import { refreshPortraitInBackground } from "@/lib/portrait";
+import { checkRate, rateLimitResponse } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
+
+// Name/class edits regenerate the portrait (a paid Together image per new
+// signature), so they get their own cap like turns and new adventures.
+const PORTRAIT_LIMIT = 20;
+const PORTRAIT_WINDOW_MS = 60 * 60 * 1000;
 
 async function ownsCampaign(id: string, userId: string) {
   const { data } = await db()
@@ -68,6 +74,12 @@ export async function PATCH(
   const parsed = Patch.safeParse(raw);
   if (!parsed.success)
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+
+  if (parsed.data.class || parsed.data.name) {
+    const rl = checkRate(`portrait:${userId}`, PORTRAIT_LIMIT, PORTRAIT_WINDOW_MS);
+    if (!rl.allowed)
+      return rateLimitResponse(rl, "You've hit the per-hour character-change limit on the public demo.");
+  }
 
   const update: Partial<DmCharacter> & { updated_at: string } = {
     updated_at: new Date().toISOString(),
