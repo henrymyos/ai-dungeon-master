@@ -10,8 +10,8 @@ function uuidv4(): string {
 
 /**
  * Ensures every visitor has a stable `visitor_id` cookie. The server uses
- * it as the user_id when reading/writing documents and annotations — so
- * each browser sees an isolated library without forcing a sign-in.
+ * it as the user_id when reading/writing campaigns and their messages — so
+ * each browser sees its own campaigns without forcing a sign-in.
  */
 export function proxy(req: NextRequest) {
   const existing = req.cookies.get(COOKIE)?.value;
