@@ -115,3 +115,17 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Touch screens: grow small buttons' hit area to 44px tall without changing how they look. */
+@media (pointer: coarse) {
+  .tap-hit { position: relative; }
+  .tap-hit::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: max(100%, var(--tap));
+    transform: translateY(-50%);
+  }
+}
