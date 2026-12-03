@@ -514,7 +514,7 @@ export function DmChat({
                   : "Switch to cinematic view"
               }
               aria-label="Toggle display mode"
-              className="flex items-center justify-center w-8 h-8 rounded-md border border-[var(--border)] text-[var(--muted)] hover:text-zinc-100 transition-colors"
+              className="tap-hit flex items-center justify-center w-8 h-8 rounded-md border border-[var(--border)] text-[var(--muted)] hover:text-zinc-100 transition-colors"
             >
               {displayMode === "cinematic" ? (
                 <ChatBubbleIcon className="w-4 h-4" />
@@ -526,7 +526,7 @@ export function DmChat({
               onClick={toggleAmbient}
               title={ambientOn ? "Mute ambient" : "Play ambient soundscape"}
               aria-label={ambientOn ? "Mute ambient" : "Unmute ambient"}
-              className={`flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
+              className={`tap-hit flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
                 ambientOn
                   ? "border-[var(--accent)]/40 text-[var(--accent)] bg-[var(--accent)]/[0.06]"
                   : "border-[var(--border)] text-[var(--muted)] hover:text-zinc-100"
@@ -538,7 +538,7 @@ export function DmChat({
               onClick={toggleSfx}
               title={sfxOn ? "Mute sound effects" : "Play sound effects"}
               aria-label={sfxOn ? "Mute sound effects" : "Unmute sound effects"}
-              className={`flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
+              className={`tap-hit flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
                 sfxOn
                   ? "border-[var(--accent)]/40 text-[var(--accent)] bg-[var(--accent)]/[0.06]"
                   : "border-[var(--border)] text-[var(--muted)] hover:text-zinc-100"
@@ -551,7 +551,7 @@ export function DmChat({
                 onClick={toggleTts}
                 title={ttsOn ? "Mute narration" : "Read narration aloud"}
                 aria-label={ttsOn ? "Mute narration" : "Unmute narration"}
-                className={`flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
+                className={`tap-hit flex items-center justify-center w-8 h-8 rounded-md border transition-colors ${
                   ttsOn
                     ? "border-[var(--accent)]/40 text-[var(--accent)] bg-[var(--accent)]/[0.06]"
                     : "border-[var(--border)] text-[var(--muted)] hover:text-zinc-100"
@@ -562,7 +562,7 @@ export function DmChat({
             )}
             <button
               onClick={() => setShareOpen(true)}
-              className="text-xs text-[var(--muted)] hover:text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)]/40 px-2 sm:px-2.5 py-1.5 rounded-md transition-colors"
+              className="tap-hit text-xs text-[var(--muted)] hover:text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)]/40 px-2 sm:px-2.5 py-1.5 rounded-md transition-colors"
             >
               Share
             </button>
@@ -919,7 +919,7 @@ function CinematicView({
                       setEditing(true);
                     }}
                     title="Edit & resend"
-                    className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
+                    className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
                                text-[var(--muted)] hover:text-[var(--accent)]
                                border border-[var(--border)] hover:border-[var(--accent)]/40
                                bg-[#100c08]/80 backdrop-blur-sm"
@@ -929,7 +929,7 @@ function CinematicView({
                   <button
                     onClick={onUndo}
                     title="Undo this turn"
-                    className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
+                    className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
                                text-[var(--muted)] hover:text-zinc-100
                                border border-[var(--border)] hover:border-zinc-500
                                bg-[#100c08]/80 backdrop-blur-sm"
@@ -977,7 +977,7 @@ function CinematicView({
                 <button
                   onClick={onRetry}
                   title="Reroll the DM's response with the same action"
-                  className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
+                  className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
                              text-[var(--muted)] hover:text-[var(--accent)]
                              border border-[var(--border)] hover:border-[var(--accent)]/40
                              bg-[#100c08]/80 backdrop-blur-sm"
@@ -988,7 +988,7 @@ function CinematicView({
               <button
                 onClick={() => onFork(assistantPersistedId)}
                 title="Branch a new adventure from this moment"
-                className="text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
+                className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
                            text-[var(--muted)] hover:text-[var(--accent)]
                            border border-[var(--border)] hover:border-[var(--accent)]/40
                            bg-[#100c08]/80 backdrop-blur-sm"
