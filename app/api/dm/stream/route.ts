@@ -26,7 +26,7 @@ const STREAM_LIMIT = 40;
 const STREAM_WINDOW_MS = 60 * 60 * 1000;
 
 const Body = z.object({
-  campaignId: z.string().uuid(),
+  campaignId: z.uuid(),
   action: z.string().trim().min(1).max(2000),
 });
 
