@@ -107,18 +107,6 @@ export function buildDynamicStateBlock(
   return parts.join("\n\n");
 }
 
-/** Back-compat: callers still using buildSystemPrompt get the combined
- *  text. New callers should use the split variants for cacheability. */
-export function buildSystemPrompt(
-  character: DmCharacter | null,
-  world: DmWorld | null = null,
-): string {
-  const dyn = buildDynamicStateBlock(character, world);
-  return dyn
-    ? `${buildStaticSystemPrompt()}\n\n${dyn}`
-    : buildStaticSystemPrompt();
-}
-
 // ─── Tools ─────────────────────────────────────────────────────────────────
 export const DM_TOOLS: Anthropic.Tool[] = [
   {
