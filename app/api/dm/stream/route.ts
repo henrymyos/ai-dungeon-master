@@ -64,22 +64,23 @@ export async function POST(req: Request) {
     });
   }
 
-  // Character sheet for system context.
-  const { data: charRow } = await admin
-    .from("dm_characters")
-    .select(
-      "id, campaign_id, name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash, created_at, updated_at",
-    )
-    .eq("campaign_id", campaignId)
-    .single();
+  // Character sheet for system context, and prior user turns for the title
+  // heuristic: independent reads, so one round trip instead of two.
+  const [{ data: charRow }, { count: priorUserCount }] = await Promise.all([
+    admin
+      .from("dm_characters")
+      .select(
+        "id, campaign_id, name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash, created_at, updated_at",
+      )
+      .eq("campaign_id", campaignId)
+      .single(),
+    admin
+      .from("dm_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId)
+      .eq("role", "user"),
+  ]);
   const character = (charRow ?? null) as DmCharacter | null;
-
-  // Count prior user turns for the title heuristic.
-  const { count: priorUserCount } = await admin
-    .from("dm_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("campaign_id", campaignId)
-    .eq("role", "user");
 
   // Persist the player turn immediately.
   // Stop before calling Claude if the turn can't be saved: otherwise the
@@ -118,11 +119,14 @@ export async function POST(req: Request) {
     // Non-fatal — just send the full history.
   }
 
-  const { recap, recent } = await loadDmContext(campaignId);
-  // World state — loaded once per turn. Tools that mutate world state
+  // World state — loaded once per turn, alongside the history (it reads
+  // other columns/tables than the recap). Tools that mutate world state
   // (record_npc, advance_time, etc.) feed their effects back to Claude
   // via tool_results, which is sufficient mid-turn coherence.
-  const world = await loadWorld(campaignId);
+  const [{ recap, recent }, world] = await Promise.all([
+    loadDmContext(campaignId),
+    loadWorld(campaignId),
+  ]);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
