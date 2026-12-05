@@ -1,5 +1,5 @@
 // No "use client": the share page renders this on the server (no react-markdown
-// JS shipped there); dm-chat, a client component, still bundles it client-side.
+// JS shipped there); dm-chat lazy-loads it client-side after hydration.
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
