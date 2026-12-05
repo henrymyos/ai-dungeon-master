@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MarkdownAnswer } from "@/components/markdown-answer";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   ChatBubbleIcon,
   DiceIcon,
@@ -49,6 +48,22 @@ type Message =
     }
   | { id: string; kind: "tool"; event: ToolEvent }
   | { id: string; kind: "scene"; scene: DmScene };
+
+// react-markdown + remark-gfm is ~62 KB gzip, a quarter of the home page's JS.
+// Loaded after hydration instead of blocking it; until it lands the text
+// shows unformatted, so nothing the DM wrote is ever hidden.
+const loadMarkdown = () => import("@/components/markdown-answer");
+const LazyMarkdown = lazy(() => loadMarkdown().then((m) => ({ default: m.MarkdownAnswer })));
+
+function MarkdownAnswer({ text }: { text: string }) {
+  return (
+    <Suspense
+      fallback={<div className="text-zinc-100 narration text-sm leading-relaxed my-2 whitespace-pre-wrap">{text}</div>}
+    >
+      <LazyMarkdown text={text} />
+    </Suspense>
+  );
+}
 
 export function DmChat({
   campaignId,
@@ -135,6 +150,11 @@ export function DmChat({
     setPrevCampaignId(campaignId);
     if (!campaignId) setMessages([]);
   }
+
+  // Fetch the markdown chunk now, in parallel with the history request below.
+  useEffect(() => {
+    void loadMarkdown();
+  }, []);
 
   // Load this campaign's history whenever the active id changes.
   useEffect(() => {
