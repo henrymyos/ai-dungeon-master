@@ -81,10 +81,9 @@ export async function POST(req: Request) {
     .select()
     .single();
   if (cErr || !campaign) {
-    return NextResponse.json(
-      { error: cErr?.message ?? "create failed" },
-      { status: 500 },
-    );
+    // Log the database detail; the browser gets the same generic text as below.
+    console.error("Couldn't start the adventure.", cErr?.message);
+    return NextResponse.json({ error: "Couldn't start the adventure." }, { status: 500 });
   }
 
   // Arc + opening message + character all in parallel.
