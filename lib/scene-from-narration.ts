@@ -22,6 +22,25 @@ type SceneSpec = {
   image_prompt: string;
 };
 
+const MOODS: SceneSpec["mood"][] = ["calm", "tense", "combat", "mysterious", "festive"];
+
+/** The model's JSON as a SceneSpec: unknown mood -> "calm"; null if unparseable or a field is blank. */
+export function parseSceneSpec(raw: string): SceneSpec | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<SceneSpec> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const mood = MOODS.includes(parsed.mood as SceneSpec["mood"])
+      ? (parsed.mood as SceneSpec["mood"])
+      : "calm";
+    const location = String(parsed.location ?? "").trim();
+    const image_prompt = String(parsed.image_prompt ?? "").trim();
+    if (!location || !image_prompt) return null;
+    return { location, mood, image_prompt };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Distill a chunk of streamed narration (+ continuity context) into the
  * three fields that drive scene illustration. Used by the stream route
@@ -53,25 +72,7 @@ export async function sceneFromNarration(
         },
       ],
     });
-    const raw = replyJson(res.content);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SceneSpec>;
-    const validMoods: SceneSpec["mood"][] = [
-      "calm",
-      "tense",
-      "combat",
-      "mysterious",
-      "festive",
-    ];
-    const mood: SceneSpec["mood"] = validMoods.includes(
-      parsed.mood as SceneSpec["mood"],
-    )
-      ? (parsed.mood as SceneSpec["mood"])
-      : "calm";
-    const location = String(parsed.location ?? "").trim();
-    const image_prompt = String(parsed.image_prompt ?? "").trim();
-    if (!location || !image_prompt) return null;
-    return { location, mood, image_prompt };
+    return parseSceneSpec(replyJson(res.content));
   } catch {
     return null;
   }
