@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
 
@@ -9,6 +10,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  // A non-uuid id would fail Postgres's uuid cast and log as a server error.
+  if (!z.uuid().safeParse(id).success)
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   const userId = await getUserId();
   const { error } = await db()
     .from("dm_campaigns")
