@@ -101,32 +101,30 @@ export async function POST(req: Request) {
     const titled = action.trim().replace(/\s+/g, " ").slice(0, 60);
     if (titled.length > 0) nextTitle = titled;
   }
-  await admin
-    .from("dm_campaigns")
-    .update({
-      updated_at: new Date().toISOString(),
-      ...(nextTitle ? { title: nextTitle } : {}),
-    })
-    .eq("id", campaignId);
-
-  // Compress old turns into a recap if the campaign has gotten long. This
-  // runs before generation, so the DM uses the compacted context.
-  let summarizedCount: number | undefined;
-  try {
-    const r = await summarizeCampaignIfNeeded(campaignId);
-    if (r?.summarized) summarizedCount = r.messagesCollapsed;
-  } catch {
-    // Non-fatal — just send the full history.
-  }
-
-  // World state — loaded once per turn, alongside the history (it reads
-  // other columns/tables than the recap). Tools that mutate world state
-  // (record_npc, advance_time, etc.) feed their effects back to Claude
-  // via tool_results, which is sufficient mid-turn coherence.
-  const [{ recap, recent }, world] = await Promise.all([
-    loadDmContext(campaignId),
+  // Three independent steps, run together to save round trips before the
+  // first token:
+  // - bump updated_at (and the auto-title);
+  // - compress old turns into a recap if the campaign has gotten long, so the
+  //   DM uses the compacted context (non-fatal: on failure send full history);
+  // - load world state once per turn (it reads other columns/tables than the
+  //   recap). Tools that mutate world state (record_npc, advance_time, etc.)
+  //   feed their effects back to Claude via tool_results, which is sufficient
+  //   mid-turn coherence.
+  const [, summary, world] = await Promise.all([
+    admin
+      .from("dm_campaigns")
+      .update({
+        updated_at: new Date().toISOString(),
+        ...(nextTitle ? { title: nextTitle } : {}),
+      })
+      .eq("id", campaignId),
+    summarizeCampaignIfNeeded(campaignId).catch(() => null),
     loadWorld(campaignId),
   ]);
+  const summarizedCount = summary?.summarized ? summary.messagesCollapsed : undefined;
+
+  // The history reads the recap, so it waits for the summarizer.
+  const { recap, recent } = await loadDmContext(campaignId);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
