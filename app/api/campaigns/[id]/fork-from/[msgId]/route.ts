@@ -92,20 +92,23 @@ export async function POST(
   // a missing sheet or history, so undo the whole fork instead (every child
   // table cascades on campaign delete).
   try {
-    // 4. Clone the character row.
+    // 4. Clone the character row. Both ids feed the statuses copy in step 7.
     const ch = ok(
       await admin
         .from("dm_characters")
         .select(
-          "name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash",
+          "id, name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash",
         )
         .eq("campaign_id", id)
         .maybeSingle(),
     );
-    ok(
+    const { id: oldCharId, ...chCols } = ch ?? {};
+    const newChar = ok(
       await admin
         .from("dm_characters")
-        .insert({ campaign_id: newId, ...(ch ?? {}) }),
+        .insert({ campaign_id: newId, ...chCols })
+        .select("id")
+        .single(),
     );
 
     // 5. Copy messages up to and including the fork point.
@@ -196,26 +199,12 @@ export async function POST(
     }
 
     // 7. Copy statuses (scoped to the new character).
-    const newChar = ok(
-      await admin
-        .from("dm_characters")
-        .select("id")
-        .eq("campaign_id", newId)
-        .maybeSingle(),
-    );
-    const oldChar = ok(
-      await admin
-        .from("dm_characters")
-        .select("id")
-        .eq("campaign_id", id)
-        .maybeSingle(),
-    );
-    if (newChar && oldChar) {
+    if (newChar && oldCharId) {
       const statuses = ok(
         await admin
           .from("dm_statuses")
           .select("name, kind, description, expires_at_minutes, created_at")
-          .eq("character_id", oldChar.id),
+          .eq("character_id", oldCharId),
       );
       if (statuses && statuses.length > 0) {
         const rows = statuses.map((s) => ({ ...s, character_id: newChar.id }));
