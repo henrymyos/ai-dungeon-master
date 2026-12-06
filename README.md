@@ -50,7 +50,7 @@ Your character sheet, world state, quest log, and a per-character portrait that 
 - **Per-visitor isolation** via a `visitor_id` cookie set by a Next.js proxy on first request. No login; everyone gets their own campaigns.
 - **Share links** — read-only public URL for any campaign.
 - **Live cost tracking** — running total of Anthropic spend per campaign, with cache-hit-rate breakdown.
-- **In-memory rate limits** (40 turns/hr, 12 new adventures/hr per visitor) to keep a public deploy from getting bot-drained.
+- **In-memory rate limits** (40 turns/hr, 12 new adventures/hr per visitor, 3× that per IP so clearing cookies doesn't reset them) to keep a public deploy from getting bot-drained.
 
 ## Architecture highlights
 
