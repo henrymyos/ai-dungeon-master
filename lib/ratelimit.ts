@@ -1,7 +1,9 @@
 import "server-only";
 
 /**
- * Tiny in-memory sliding-window rate limiter. Keyed by visitor cookie.
+ * Tiny in-memory sliding-window rate limiter. Keyed by visitor cookie,
+ * plus a looser per-IP cap (checkVisitorRate) so clearing cookies doesn't
+ * reset the limit.
  *
  * NOTE: Vercel serverless functions don't share memory across instances,
  * so this is best-effort — a burst across cold starts can leak past the
@@ -44,6 +46,28 @@ export function checkRate(
   if (buckets.size >= pruneAt) prune(now);
   buckets.set(key, { hits: arr, windowMs });
   return { allowed: true, remaining: limit - arr.length, resetAt: now + windowMs };
+}
+
+/** First x-forwarded-for hop (Vercel sets it to the real client IP). */
+export function clientIp(headers: Headers): string {
+  return (headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || headers.get("x-real-ip") || "unknown";
+}
+
+/** IPs get this many times a visitor's limit: campus/office NATs share one IP. */
+export const IP_FACTOR = 3;
+
+/** Per-visitor limit, then the per-IP cap; the first one that blocks wins. */
+export function checkVisitorRate(
+  scope: string,
+  userId: string,
+  headers: Headers,
+  limit: number,
+  windowMs: number,
+): RateResult {
+  const visitor = checkRate(`${scope}:${userId}`, limit, windowMs);
+  if (!visitor.allowed) return visitor;
+  const ip = checkRate(`${scope}:ip:${clientIp(headers)}`, limit * IP_FACTOR, windowMs);
+  return ip.allowed ? visitor : ip;
 }
 
 export function rateLimitResponse(result: RateResult, message: string): Response {

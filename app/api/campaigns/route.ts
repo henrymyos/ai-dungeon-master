@@ -11,7 +11,7 @@ import { generateStoryArc } from "@/lib/arc";
 import { generateOpeningNarration } from "@/lib/opening";
 import { getUserId } from "@/lib/user";
 import { refreshPortraitInBackground } from "@/lib/portrait";
-import { checkRate, rateLimitResponse } from "@/lib/ratelimit";
+import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
@@ -48,7 +48,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const userId = await getUserId();
-  const rl = checkRate(`create:${userId}`, CREATE_LIMIT, CREATE_WINDOW_MS);
+  const rl = checkVisitorRate("create", userId, req.headers, CREATE_LIMIT, CREATE_WINDOW_MS);
   if (!rl.allowed) {
     return rateLimitResponse(
       rl,

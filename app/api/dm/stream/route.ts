@@ -13,7 +13,7 @@ import { db, type DmCharacter } from "@/lib/db";
 import { loadDmContext, summarizeCampaignIfNeeded } from "@/lib/summarize";
 import { loadWorld } from "@/lib/world";
 import { getUserId } from "@/lib/user";
-import { checkRate, rateLimitResponse } from "@/lib/ratelimit";
+import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
 import { generateScene } from "@/lib/imagegen";
 
@@ -32,7 +32,7 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   const userId = await getUserId();
-  const rl = checkRate(`stream:${userId}`, STREAM_LIMIT, STREAM_WINDOW_MS);
+  const rl = checkVisitorRate("stream", userId, req.headers, STREAM_LIMIT, STREAM_WINDOW_MS);
   if (!rl.allowed) {
     return rateLimitResponse(
       rl,

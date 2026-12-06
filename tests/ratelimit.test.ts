@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bucketCount, checkRate, rateLimitResponse } from "../lib/ratelimit";
+import { bucketCount, checkRate, checkVisitorRate, clientIp, IP_FACTOR, rateLimitResponse } from "../lib/ratelimit";
 
 test("checkRate allows up to the limit, then blocks until the window slides", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
@@ -44,4 +44,23 @@ test("checkRate forgets visitors whose window has passed", (t) => {
   assert.ok(bucketCount() < 2100, `kept ${bucketCount()} buckets`);
   // A still-active visitor keeps its history through a prune.
   assert.equal(checkRate("test:visitor4999", 1, 60_000).allowed, false);
+});
+
+test("clientIp takes the first forwarded hop, then x-real-ip", () => {
+  assert.equal(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 10.0.0.1" })), "1.2.3.4");
+  assert.equal(clientIp(new Headers({ "x-real-ip": "5.6.7.8" })), "5.6.7.8");
+  assert.equal(clientIp(new Headers()), "unknown");
+});
+
+test("checkVisitorRate: fresh visitor ids on one IP stop at IP_FACTOR x the limit", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 9_000_000 });
+  const h = new Headers({ "x-forwarded-for": "9.9.9.9" });
+  let allowed = 0;
+  for (let i = 0; i < 20; i++) if (checkVisitorRate("test:ip", `visitor-${i}`, h, 2, 60_000).allowed) allowed++;
+  assert.equal(allowed, 2 * IP_FACTOR);
+  // Another IP is unaffected; one visitor still stops at its own limit.
+  const other = new Headers({ "x-forwarded-for": "8.8.8.8" });
+  assert.equal(checkVisitorRate("test:ip", "solo", other, 2, 60_000).allowed, true);
+  assert.equal(checkVisitorRate("test:ip", "solo", other, 2, 60_000).allowed, true);
+  assert.equal(checkVisitorRate("test:ip", "solo", other, 2, 60_000).allowed, false);
 });
