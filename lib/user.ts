@@ -1,27 +1,25 @@
 import { cookies } from "next/headers";
-
-const COOKIE = "visitor_id";
+import { VISITOR_COOKIE, isVisitorId } from "@/lib/visitor-id";
 
 /**
  * Returns the per-visitor user id, taken from the `visitor_id` cookie
- * set by middleware. Falls back to DEFAULT_USER_ID for the CLI scripts
- * (which run outside the request cycle).
+ * set by proxy.ts. DEFAULT_USER_ID is only for code running outside a
+ * request (CLI scripts): a request with a missing or malformed cookie
+ * must never fall into that shared id's campaigns.
  */
 export async function getUserId(): Promise<string> {
+  let store: Awaited<ReturnType<typeof cookies>>;
   try {
-    const store = await cookies();
-    const fromCookie = store.get(COOKIE)?.value;
-    if (fromCookie && isUuid(fromCookie)) return fromCookie;
+    store = await cookies();
   } catch {
-    // cookies() throws outside a request context — CLI path falls through.
+    // cookies() throws outside a request context — CLI path.
+    const fromEnv = process.env.DEFAULT_USER_ID;
+    if (fromEnv) return fromEnv;
+    throw new Error(
+      "Outside a request and DEFAULT_USER_ID is not set. See .env.example.",
+    );
   }
-  const fromEnv = process.env.DEFAULT_USER_ID;
-  if (fromEnv) return fromEnv;
-  throw new Error(
-    "No visitor_id cookie and DEFAULT_USER_ID is not set. See .env.example.",
-  );
-}
-
-function isUuid(v: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  const fromCookie = store.get(VISITOR_COOKIE)?.value;
+  if (isVisitorId(fromCookie)) return fromCookie;
+  throw new Error("Missing or malformed visitor_id cookie.");
 }

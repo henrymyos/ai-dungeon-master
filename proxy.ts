@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { VISITOR_COOKIE as COOKIE, isVisitorId } from "@/lib/visitor-id";
 
-const COOKIE = "visitor_id";
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
 
 // `crypto.randomUUID` is available in every Edge runtime Next.js targets.
@@ -14,11 +14,13 @@ function uuidv4(): string {
  * each browser sees its own campaigns without forcing a sign-in.
  */
 export function proxy(req: NextRequest) {
-  const existing = req.cookies.get(COOKIE)?.value;
-  if (existing) return NextResponse.next();
+  // A malformed cookie is replaced, or every API call would fail with it.
+  if (isVisitorId(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
 
   const id = uuidv4();
-  const res = NextResponse.next();
+  // Also hand the new id to this request, so its route handler sees it now.
+  req.cookies.set(COOKIE, id);
+  const res = NextResponse.next({ request: { headers: req.headers } });
   res.cookies.set(COOKIE, id, {
     path: "/",
     httpOnly: true,
