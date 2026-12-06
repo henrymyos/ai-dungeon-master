@@ -38,23 +38,31 @@ export async function generateStoryArc(
     ],
   });
 
-  const raw = replyJson(res.content);
-  if (!raw) return null;
+  return parseStoryArc(replyJson(res.content));
+}
+
+type RawBeat = { title?: unknown; goal?: unknown };
+type RawAct = { name?: unknown; beats?: unknown };
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
+
+/** The model's JSON as a StoryArc: at most 3 acts x 3 beats, trimmed; skips malformed or untitled beats and empty acts; null if nothing usable. */
+export function parseStoryArc(raw: string): StoryArc | null {
   try {
-    const parsed = JSON.parse(raw) as StoryArc;
-    if (!Array.isArray(parsed?.acts)) return null;
-    // Defensive coercion.
-    const acts = parsed.acts.slice(0, 3).map((a) => ({
-      name: String(a.name ?? ""),
-      beats: (Array.isArray(a.beats) ? a.beats : [])
-        .slice(0, 3)
-        .map((b) => ({
-          title: String(b.title ?? ""),
-          goal: String(b.goal ?? ""),
-        })),
-    }));
-    if (acts.length === 0) return null;
-    return { acts };
+    const parsed = JSON.parse(raw) as { acts?: unknown } | null;
+    if (!isObj(parsed) || !Array.isArray(parsed.acts)) return null;
+    const acts = parsed.acts
+      .slice(0, 3)
+      .filter(isObj)
+      .map((a: RawAct) => ({
+        name: String(a.name ?? "").trim(),
+        beats: (Array.isArray(a.beats) ? a.beats : [])
+          .filter(isObj)
+          .map((b: RawBeat) => ({ title: String(b.title ?? "").trim(), goal: String(b.goal ?? "").trim() }))
+          .filter((b) => b.title)
+          .slice(0, 3),
+      }))
+      .filter((a) => a.beats.length);
+    return acts.length ? { acts } : null;
   } catch {
     return null;
   }
