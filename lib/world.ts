@@ -70,17 +70,31 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
   ]);
   if (!campaign) return null;
 
-  let statuses: DmStatus[] = [];
-  if (character) {
-    const { data: rows } = await admin
-      .from("dm_statuses")
-      .select(
-        "id, character_id, name, kind, description, expires_at_minutes, created_at",
-      )
-      .eq("character_id", character.id)
-      .order("created_at", { ascending: true });
-    statuses = (rows ?? []) as DmStatus[];
-  }
+  // Statuses and enemies only depend on the batch above, not on each other:
+  // one round trip instead of two on turns with an active encounter.
+  const [statusRows, enemyRows] = await Promise.all([
+    character
+      ? admin
+          .from("dm_statuses")
+          .select(
+            "id, character_id, name, kind, description, expires_at_minutes, created_at",
+          )
+          .eq("character_id", character.id)
+          .order("created_at", { ascending: true })
+          .then((r) => r.data)
+      : null,
+    encounter
+      ? admin
+          .from("dm_enemies")
+          .select(
+            "id, encounter_id, name, description, hp, max_hp, is_active, created_at",
+          )
+          .eq("encounter_id", encounter.id)
+          .order("created_at", { ascending: true })
+          .then((r) => r.data)
+      : null,
+  ]);
+  let statuses = (statusRows ?? []) as DmStatus[];
 
   // Auto-expire statuses whose duration has passed.
   if (statuses.length > 0) {
@@ -103,16 +117,9 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
 
   let activeEncounter: DmEncounter | null = null;
   if (encounter) {
-    const { data: enemies } = await admin
-      .from("dm_enemies")
-      .select(
-        "id, encounter_id, name, description, hp, max_hp, is_active, created_at",
-      )
-      .eq("encounter_id", encounter.id)
-      .order("created_at", { ascending: true });
     activeEncounter = {
       ...(encounter as Omit<DmEncounter, "enemies">),
-      enemies: (enemies ?? []) as DmEnemy[],
+      enemies: (enemyRows ?? []) as DmEnemy[],
     };
   }
 
