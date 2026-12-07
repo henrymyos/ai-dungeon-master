@@ -48,6 +48,18 @@ export async function summarizeCampaignIfNeeded(
     "id" | "summary" | "summary_through_message_id"
   >;
 
+  // Count first (head request, no rows): most turns stay under the
+  // threshold, so skip downloading message bodies just to count them.
+  let countQ = admin
+    .from("dm_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId);
+  if (campaign.summary_through_message_id != null) {
+    countQ = countQ.gt("id", campaign.summary_through_message_id);
+  }
+  const { count } = await countQ;
+  if ((count ?? 0) < SUMMARIZE_THRESHOLD) return { summarized: false };
+
   // Fetch unsummarized messages.
   let q = admin
     .from("dm_messages")
