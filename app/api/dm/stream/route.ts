@@ -123,8 +123,9 @@ export async function POST(req: Request) {
   ]);
   const summarizedCount = summary?.summarized ? summary.messagesCollapsed : undefined;
 
-  // The history reads the recap, so it waits for the summarizer.
-  const { recap, recent } = await loadDmContext(campaignId);
+  // The history reads the recap, so it waits for the summarizer (which
+  // hands it over, saving a re-read; on failure loadDmContext reads it).
+  const { recap, recent } = await loadDmContext(campaignId, summary?.recap);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

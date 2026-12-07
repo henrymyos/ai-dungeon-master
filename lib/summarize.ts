@@ -32,9 +32,12 @@ type MessageRow = {
  *
  * Idempotent — safe to call before every turn.
  */
+/** The campaign's recap and its cursor as they stand after this call. */
+export type RecapState = { summary: string | null; cursor: number | null };
+
 export async function summarizeCampaignIfNeeded(
   campaignId: string,
-): Promise<{ summarized: boolean; messagesCollapsed?: number } | null> {
+): Promise<{ summarized: boolean; messagesCollapsed?: number; recap: RecapState } | null> {
   const admin = db();
 
   const { data: c } = await admin
@@ -47,6 +50,10 @@ export async function summarizeCampaignIfNeeded(
     DmCampaign,
     "id" | "summary" | "summary_through_message_id"
   >;
+  const recap: RecapState = {
+    summary: campaign.summary ?? null,
+    cursor: campaign.summary_through_message_id ?? null,
+  };
 
   // Count first (head request, no rows): most turns stay under the
   // threshold, so skip downloading message bodies just to count them.
@@ -58,7 +65,7 @@ export async function summarizeCampaignIfNeeded(
     countQ = countQ.gt("id", campaign.summary_through_message_id);
   }
   const { count } = await countQ;
-  if ((count ?? 0) < SUMMARIZE_THRESHOLD) return { summarized: false };
+  if ((count ?? 0) < SUMMARIZE_THRESHOLD) return { summarized: false, recap };
 
   // Fetch unsummarized messages.
   let q = admin
@@ -73,10 +80,10 @@ export async function summarizeCampaignIfNeeded(
   const msgs = (rows ?? []) as MessageRow[];
 
   if (msgs.length < SUMMARIZE_THRESHOLD)
-    return { summarized: false };
+    return { summarized: false, recap };
 
   const toCompress = msgs.slice(0, msgs.length - KEEP_RECENT);
-  if (toCompress.length === 0) return { summarized: false };
+  if (toCompress.length === 0) return { summarized: false, recap };
 
   const transcript = toCompress
     .map(
@@ -100,15 +107,21 @@ export async function summarizeCampaignIfNeeded(
     ],
   });
   const text = replyText(res.content);
-  if (!text) return { summarized: false };
+  if (!text) return { summarized: false, recap };
 
   const cursor = toCompress[toCompress.length - 1].id;
-  await admin
+  const { error } = await admin
     .from("dm_campaigns")
     .update({ summary: text, summary_through_message_id: cursor })
     .eq("id", campaignId);
+  // Not saved: the next turn still sees the old recap + full history.
+  if (error) return { summarized: false, recap };
 
-  return { summarized: true, messagesCollapsed: toCompress.length };
+  return {
+    summarized: true,
+    messagesCollapsed: toCompress.length,
+    recap: { summary: text, cursor },
+  };
 }
 
 export type DmContext = {
@@ -119,16 +132,26 @@ export type DmContext = {
 };
 
 /** Load the context for a turn: existing summary + post-cursor messages.
- *  Centralized so /api/dm/stream and any other caller stay consistent. */
-export async function loadDmContext(campaignId: string): Promise<DmContext> {
+ *  Centralized so /api/dm/stream and any other caller stay consistent.
+ *  Pass the recap summarizeCampaignIfNeeded returned to skip re-reading it. */
+export async function loadDmContext(
+  campaignId: string,
+  known?: RecapState,
+): Promise<DmContext> {
   const admin = db();
-  const { data: c } = await admin
-    .from("dm_campaigns")
-    .select("summary, summary_through_message_id")
-    .eq("id", campaignId)
-    .single();
-  const summary = (c?.summary as string | null) ?? null;
-  const cursor = (c?.summary_through_message_id as number | null) ?? null;
+  let summary: string | null;
+  let cursor: number | null;
+  if (known) {
+    ({ summary, cursor } = known);
+  } else {
+    const { data: c } = await admin
+      .from("dm_campaigns")
+      .select("summary, summary_through_message_id")
+      .eq("id", campaignId)
+      .single();
+    summary = (c?.summary as string | null) ?? null;
+    cursor = (c?.summary_through_message_id as number | null) ?? null;
+  }
 
   let q = admin
     .from("dm_messages")
