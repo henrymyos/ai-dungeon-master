@@ -21,6 +21,10 @@ export type DmCampaign = {
   updated_at: string;
 };
 
+// What the campaign list (sidebar + chat header) reads; the arc, clock and
+// summary come from the world and messages endpoints instead.
+export type CampaignListItem = Pick<DmCampaign, "id" | "title" | "share_token" | "updated_at">;
+
 export type QuestStatus = "active" | "completed" | "failed" | "abandoned";
 
 export type DmQuest = {

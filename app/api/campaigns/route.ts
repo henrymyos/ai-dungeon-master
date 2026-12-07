@@ -4,8 +4,8 @@ import {
   CLASS_PRESETS,
   db,
   OPENING_NARRATION,
+  type CampaignListItem,
   type ClassKey,
-  type DmCampaign,
 } from "@/lib/db";
 import { generateStoryArc } from "@/lib/arc";
 import { generateOpeningNarration } from "@/lib/opening";
@@ -33,9 +33,7 @@ export async function GET() {
   const userId = await getUserId();
   const { data, error } = await db()
     .from("dm_campaigns")
-    .select(
-      "id, user_id, title, summary, summary_through_message_id, share_token, time_minutes, day_count, weather, story_arc, current_beat, scenario, created_at, updated_at",
-    )
+    .select("id, title, share_token, updated_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
@@ -43,7 +41,7 @@ export async function GET() {
     console.error("Couldn't load your adventures.", error.message);
     return NextResponse.json({ error: "Couldn't load your adventures." }, { status: 500 });
   }
-  return NextResponse.json({ campaigns: (data ?? []) as DmCampaign[] });
+  return NextResponse.json({ campaigns: (data ?? []) as CampaignListItem[] });
 }
 
 export async function POST(req: Request) {
@@ -78,7 +76,7 @@ export async function POST(req: Request) {
       title: "A new adventure",
       scenario,
     })
-    .select()
+    .select("id, title, share_token, updated_at")
     .single();
   if (cErr || !campaign) {
     // Log the database detail; the browser gets the same generic text as below.
@@ -126,5 +124,5 @@ export async function POST(req: Request) {
 
   refreshPortraitInBackground(campaign.id);
 
-  return NextResponse.json({ campaign: { ...campaign, story_arc: arc } });
+  return NextResponse.json({ campaign: campaign as CampaignListItem });
 }

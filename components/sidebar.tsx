@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type {
-  DmCampaign,
+  CampaignListItem,
   DmCharacter,
   DmEncounter,
   DmWorld,
@@ -29,7 +29,7 @@ type UsageSummary = {
 };
 
 type Props = {
-  campaigns: DmCampaign[];
+  campaigns: CampaignListItem[];
   activeId: string | null;
   loading: boolean;
   creating: boolean;
@@ -59,7 +59,7 @@ export function Sidebar({
   onClose,
   onCharacterUpdate,
 }: Props) {
-  const [pendingDelete, setPendingDelete] = useState<DmCampaign | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CampaignListItem | null>(null);
   const [newOpen, setNewOpen] = useState(false);
 
   async function confirmDelete() {
@@ -194,7 +194,7 @@ function CampaignItem({
   onClick,
   onDelete,
 }: {
-  campaign: DmCampaign;
+  campaign: CampaignListItem;
   active: boolean;
   onClick: () => void;
   onDelete: () => void;

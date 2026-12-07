@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { DmChat } from "@/components/dm-chat";
 import { Sidebar } from "@/components/sidebar";
 import { ToastProvider, useToast } from "@/components/toast";
-import type { DmCampaign, DmCharacter, DmWorld } from "@/lib/db";
+import type { CampaignListItem, DmCharacter, DmWorld } from "@/lib/db";
 import type { ToolEvent } from "@/lib/tools";
 import { sfx } from "@/lib/sfx";
 import {
@@ -61,7 +61,7 @@ function writeReturning(has: boolean) {
 }
 
 function PageInner() {
-  const [campaigns, setCampaigns] = useState<DmCampaign[]>([]);
+  const [campaigns, setCampaigns] = useState<CampaignListItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -76,7 +76,7 @@ function PageInner() {
   const refresh = useCallback(async () => {
     const res = await fetch("/api/campaigns", { cache: "no-store" });
     if (!res.ok) return;
-    const { campaigns } = (await res.json()) as { campaigns: DmCampaign[] };
+    const { campaigns } = (await res.json()) as { campaigns: CampaignListItem[] };
     setCampaigns(campaigns);
     return campaigns;
   }, []);
@@ -102,9 +102,9 @@ function PageInner() {
   const initialLoad = useRef<Promise<void> | null>(null);
   useEffect(() => {
     initialLoad.current = (async () => {
-      const list = await refresh();
+      // Independent requests: fetch them together instead of back to back.
+      const [list] = await Promise.all([refresh(), refreshUsage()]);
       if (list && list.length > 0) setActiveId(list[0].id);
-      await refreshUsage();
       setLoading(false);
     })();
   }, [refresh, refreshUsage]);
@@ -164,7 +164,7 @@ function PageInner() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error ?? "Couldn't start a new adventure.");
       }
-      const { campaign } = (await res.json()) as { campaign: DmCampaign };
+      const { campaign } = (await res.json()) as { campaign: CampaignListItem };
       setCampaigns((c) => [campaign, ...c]);
       setActiveId(campaign.id);
       setSidebarOpen(false);
