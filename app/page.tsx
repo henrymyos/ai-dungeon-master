@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/sidebar";
 import { ToastProvider, useToast } from "@/components/toast";
 import type { CampaignListItem, DmCharacter, DmWorld } from "@/lib/db";
 import type { ToolEvent } from "@/lib/tools";
+import { firstLoad } from "@/lib/first-load";
 import { sfx } from "@/lib/sfx";
 import {
   NewAdventureForm,
@@ -102,8 +103,7 @@ function PageInner() {
   const initialLoad = useRef<Promise<void> | null>(null);
   useEffect(() => {
     initialLoad.current = (async () => {
-      // Independent requests: fetch them together instead of back to back.
-      const [list] = await Promise.all([refresh(), refreshUsage()]);
+      const list = await firstLoad(refresh, refreshUsage);
       if (list && list.length > 0) setActiveId(list[0].id);
       setLoading(false);
     })();
