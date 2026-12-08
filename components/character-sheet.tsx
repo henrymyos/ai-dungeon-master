@@ -286,6 +286,7 @@ function ClassPickerModal({
         <header className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <h2 className="text-sm font-semibold">Customize character</h2>
           <button
+            autoFocus
             onClick={onClose}
             className="text-[var(--muted)] hover:text-zinc-100"
             aria-label="Close"

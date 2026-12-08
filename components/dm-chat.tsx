@@ -1170,8 +1170,11 @@ function ShareModal({
       />
       <div
         className="relative w-[min(440px,calc(100vw-2rem))] rounded-2xl border border-[var(--border)]
-                   bg-[#100c08]/95 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] overflow-hidden"
+                   bg-[#100c08]/95 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
+        // No close button to land on, and Generate would create a public link: focus the box itself.
+        tabIndex={-1}
+        autoFocus
       >
         <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
         <div className="px-5 py-4 border-b border-[var(--border)]">

@@ -219,6 +219,7 @@ export function NewAdventureForm({
             <p className="mt-0.5 text-xs text-[var(--muted)]">{subtitle}</p>
           </div>
           <button
+            autoFocus
             onClick={onClose}
             className="shrink-0 w-(--tap) h-(--tap) flex items-center justify-center rounded-(--r-md) text-[var(--muted)] hover:text-zinc-100"
             aria-label="Close"
