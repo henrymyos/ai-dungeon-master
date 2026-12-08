@@ -877,7 +877,8 @@ function CinematicView({
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       {latestScene ? (
-        <SceneCard scene={latestScene} />
+        // key: a new scene remounts the card, so its load state starts fresh.
+        <SceneCard key={latestScene.image_url} scene={latestScene} />
       ) : (
         <ScenePlaceholder />
       )}
@@ -1042,14 +1043,22 @@ function ScenePlaceholder() {
 }
 
 function SceneCard({ scene }: { scene: DmScene }) {
-  const [loaded, setLoaded] = useState(false);
+  // "failed" stops the endless "Painting…" pulse when the image host (often the
+  // Pollinations fallback) errors out or the URL has gone stale.
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
+  const loaded = status === "loaded";
   return (
     <figure className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[#1a1410]/40 my-2">
       <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent z-10" />
       <div className="relative aspect-[16/9] w-full bg-zinc-900/60">
-        {!loaded && (
+        {status === "loading" && (
           <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--muted)] animate-pulse">
             Painting the scene…
+          </div>
+        )}
+        {status === "failed" && (
+          <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--muted)]">
+            The scene art couldn’t load.
           </div>
         )}
         {/* Plain <img> instead of next/image because Pollinations sometimes
@@ -1058,7 +1067,8 @@ function SceneCard({ scene }: { scene: DmScene }) {
         <img
           src={scene.image_url}
           alt={scene.location}
-          onLoad={() => setLoaded(true)}
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("failed")}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
