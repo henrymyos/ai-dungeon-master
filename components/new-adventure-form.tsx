@@ -270,6 +270,7 @@ function ClassPicker({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={`Class: ${value}`}
         className={`w-full min-h-(--tap) flex items-center justify-between bg-zinc-900/60 border rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
                     outline-none transition-colors ${
                       open
@@ -289,7 +290,7 @@ function ClassPicker({
                      bg-[#100c08]/95 backdrop-blur-sm overflow-hidden z-20
                      shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)]"
         >
-          <span className="pointer-events-none block h-px w-full bg-gradient-to-r from-transparent via-[var(--accent)]/50 to-transparent" />
+          <span aria-hidden className="pointer-events-none block h-px w-full bg-gradient-to-r from-transparent via-[var(--accent)]/50 to-transparent" />
           {CLASSES.map((c) => {
             const selected = value === c;
             return (
