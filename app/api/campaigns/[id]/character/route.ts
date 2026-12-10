@@ -32,6 +32,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!z.uuid().safeParse(id).success)
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   const userId = await getUserId();
   if (!(await ownsCampaign(id, userId)))
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -66,6 +68,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!z.uuid().safeParse(id).success)
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   const userId = await getUserId();
   if (!(await ownsCampaign(id, userId)))
     return NextResponse.json({ error: "Not found" }, { status: 404 });

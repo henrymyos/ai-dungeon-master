@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
 import { forkSummaryCursor } from "@/lib/fork";
@@ -34,6 +35,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string; msgId: string }> },
 ) {
   const { id, msgId } = await params;
+  if (!z.uuid().safeParse(id).success)
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   const userId = await getUserId();
   const rl = checkRate(`fork:${userId}`, FORK_LIMIT, FORK_WINDOW_MS);
   if (!rl.allowed)
@@ -54,7 +57,7 @@ export async function POST(
 
   // 2. Make sure the fork point belongs to this campaign.
   const msgIdNum = Number(msgId);
-  if (!Number.isFinite(msgIdNum))
+  if (!Number.isSafeInteger(msgIdNum) || msgIdNum < 1)
     return NextResponse.json({ error: "Invalid message id" }, { status: 400 });
   const { data: fork } = await admin
     .from("dm_messages")
