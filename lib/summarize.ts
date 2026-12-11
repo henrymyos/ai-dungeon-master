@@ -26,6 +26,20 @@ type MessageRow = {
   content: string;
 };
 
+/** The oldest unsummarized messages to fold into the recap, keeping the last
+ *  KEEP_RECENT verbatim; null while under the threshold (no Claude call). */
+export function messagesToCompress<T>(msgs: T[]): T[] | null {
+  if (msgs.length < SUMMARIZE_THRESHOLD) return null;
+  return msgs.slice(0, msgs.length - KEEP_RECENT);
+}
+
+/** One line per message, whitespace collapsed, for the summary prompt. */
+export function recapTranscript(msgs: Omit<MessageRow, "id">[]): string {
+  return msgs
+    .map((m) => `${m.role === "user" ? "PLAYER" : "DM"}: ${m.content.replace(/\s+/g, " ")}`)
+    .join("\n");
+}
+
 /**
  * If a campaign has more unsummarized messages than the threshold,
  * collapse the oldest portion into a short recap and advance the cursor.
@@ -79,18 +93,10 @@ export async function summarizeCampaignIfNeeded(
   const { data: rows } = await q;
   const msgs = (rows ?? []) as MessageRow[];
 
-  if (msgs.length < SUMMARIZE_THRESHOLD)
-    return { summarized: false, recap };
+  const toCompress = messagesToCompress(msgs);
+  if (!toCompress?.length) return { summarized: false, recap };
 
-  const toCompress = msgs.slice(0, msgs.length - KEEP_RECENT);
-  if (toCompress.length === 0) return { summarized: false, recap };
-
-  const transcript = toCompress
-    .map(
-      (m) =>
-        `${m.role === "user" ? "PLAYER" : "DM"}: ${m.content.replace(/\s+/g, " ")}`,
-    )
-    .join("\n");
+  const transcript = recapTranscript(toCompress);
   const preface = campaign.summary
     ? `Earlier recap (consolidate with the new transcript):\n${campaign.summary}\n\n`
     : "";
