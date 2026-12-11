@@ -16,7 +16,7 @@ const QUEST_TONE: Record<QuestStatus, string> = {
   active: "text-[var(--accent)]",
   completed: "text-emerald-400",
   failed: "text-red-400",
-  abandoned: "text-zinc-500 line-through",
+  abandoned: "text-zinc-400 line-through",
 };
 
 export function WorldPanel({ world }: { world: DmWorld | null }) {

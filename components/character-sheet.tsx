@@ -134,7 +134,7 @@ export function CharacterSheet({
           Inventory
         </p>
         {character.inventory.length === 0 ? (
-          <p className="text-zinc-500 italic">Empty pockets.</p>
+          <p className="text-zinc-400 italic">Empty pockets.</p>
         ) : (
           <ul className="flex flex-wrap gap-1">
             {character.inventory.map((i) => (
