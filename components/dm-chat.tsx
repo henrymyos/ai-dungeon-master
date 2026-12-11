@@ -689,7 +689,7 @@ export function DmChat({
               placeholder="What do you do?"
               disabled={busy}
               className="flex-1 resize-none bg-transparent outline-none text-base py-2.5
-                         placeholder:text-zinc-500 disabled:opacity-50"
+                         placeholder:text-zinc-400 disabled:opacity-50"
             />
             {busy ? (
               <button
