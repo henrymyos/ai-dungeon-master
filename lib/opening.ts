@@ -23,12 +23,14 @@ export async function generateOpeningNarration(
 ): Promise<string> {
   const client = anthropic();
   try {
+    // The player waits on this before the story opens: a stalled call falls back to
+    // their own text in seconds instead of the SDK's 10-minute timeout and 2 retries.
     const res = await client.messages.create({
       model: DM_MODEL,
       max_tokens: 200,
       system: SYSTEM,
       messages: [{ role: "user", content: scenario.trim() }],
-    });
+    }, { timeout: 15_000, maxRetries: 1 });
     const text = replyText(res.content);
     return text || scenario.trim();
   } catch {
