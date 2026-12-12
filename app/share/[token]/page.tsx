@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { MarkdownAnswer } from "@/components/markdown-answer";
+import { isShareToken } from "@/lib/share-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  if (!isShareToken(token)) return notFound();
   const admin = db();
   const { data: campaign } = await admin
     .from("dm_campaigns")

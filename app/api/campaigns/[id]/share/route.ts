@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
+import { mintShareToken } from "@/lib/share-token";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function POST(
     return NextResponse.json({ token: owned.share_token });
   }
 
-  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const token = mintShareToken();
   const { error } = await db()
     .from("dm_campaigns")
     .update({ share_token: token })
