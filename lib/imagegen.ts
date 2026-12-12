@@ -91,6 +91,8 @@ export async function generateScene(
         n: 1,
         response_format: "url",
       }),
+      // A stall falls back to Pollinations instead of running the turn past its time limit.
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       console.warn("Together image gen non-OK", res.status, await res.text().catch(() => ""));
@@ -109,7 +111,7 @@ export async function generateScene(
 
   // 3. Download + upload to Supabase Storage so the URL is permanent.
   try {
-    const imgRes = await fetch(tempUrl);
+    const imgRes = await fetch(tempUrl, { signal: AbortSignal.timeout(10_000) });
     if (!imgRes.ok) return tempUrl;
     const buf = new Uint8Array(await imgRes.arrayBuffer());
     const { error } = await bucket.upload(path, buf as unknown as ArrayBuffer, {
