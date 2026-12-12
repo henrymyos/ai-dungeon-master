@@ -1,6 +1,6 @@
 import "server-only";
 import { replyText } from "@/lib/reply-text";
-import { anthropic, DM_MODEL } from "@/lib/dm";
+import { anthropic, DM_MODEL, SIDE_CALL } from "@/lib/dm";
 
 const SYSTEM = `You write the opening narration of a text adventure. Convert the player's scenario sketch into exactly 2–3 sentences of vivid second-person present-tense narration that drops the player into the scene.
 
@@ -23,14 +23,12 @@ export async function generateOpeningNarration(
 ): Promise<string> {
   const client = anthropic();
   try {
-    // The player waits on this before the story opens: a stalled call falls back to
-    // their own text in seconds instead of the SDK's 10-minute timeout and 2 retries.
     const res = await client.messages.create({
       model: DM_MODEL,
       max_tokens: 200,
       system: SYSTEM,
       messages: [{ role: "user", content: scenario.trim() }],
-    }, { timeout: 15_000, maxRetries: 1 });
+    }, SIDE_CALL);
     const text = replyText(res.content);
     return text || scenario.trim();
   } catch {
