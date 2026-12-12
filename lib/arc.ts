@@ -1,6 +1,6 @@
 import "server-only";
 import { replyJson } from "@/lib/reply-text";
-import { anthropic, DM_MODEL } from "@/lib/dm";
+import { anthropic, DM_MODEL, SIDE_CALL } from "@/lib/dm";
 import type { StoryArc } from "@/lib/db";
 
 const SYSTEM = `You are designing a hidden 3-act story arc for a dark-fantasy text adventure. Return STRICT JSON, no prose:
@@ -36,7 +36,7 @@ export async function generateStoryArc(
         content: `Opening narration:\n\n${opening}\n\nDesign the hidden arc.`,
       },
     ],
-  });
+  }, { ...SIDE_CALL, timeout: 30_000 }); // up to 900 tokens, so more room than the others
 
   return parseStoryArc(replyJson(res.content));
 }

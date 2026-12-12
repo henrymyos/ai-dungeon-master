@@ -1,6 +1,6 @@
 import "server-only";
 import { replyText } from "@/lib/reply-text";
-import { anthropic, DM_MODEL } from "@/lib/dm";
+import { anthropic, DM_MODEL, SIDE_CALL } from "@/lib/dm";
 import { db, type DmCampaign } from "@/lib/db";
 
 /** After how many unsummarized turns we kick off summarization. A "turn"
@@ -111,7 +111,7 @@ export async function summarizeCampaignIfNeeded(
         content: `${preface}New transcript to fold in:\n${transcript}`,
       },
     ],
-  });
+  }, SIDE_CALL);
   const text = replyText(res.content);
   if (!text) return { summarized: false, recap };
 

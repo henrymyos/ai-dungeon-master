@@ -1,6 +1,6 @@
 import "server-only";
 import { replyJson } from "@/lib/reply-text";
-import { anthropic, DM_MODEL } from "@/lib/dm";
+import { anthropic, DM_MODEL, SIDE_CALL } from "@/lib/dm";
 
 const SYSTEM = `You translate a snippet of dark-fantasy narration into the parameters of a single scene illustration. Return STRICT JSON, no prose:
 
@@ -71,7 +71,7 @@ export async function sceneFromNarration(
           content: `${ctx}Narration:\n${narration.trim()}`,
         },
       ],
-    });
+    }, SIDE_CALL);
     return parseSceneSpec(replyJson(res.content));
   } catch {
     return null;
