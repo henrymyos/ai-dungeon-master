@@ -37,6 +37,10 @@ export async function POST(
   const { id, msgId } = await params;
   if (!z.uuid().safeParse(id).success)
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Before the rate limit, so a malformed link doesn't use up a fork slot.
+  const msgIdNum = Number(msgId);
+  if (!Number.isSafeInteger(msgIdNum) || msgIdNum < 1)
+    return NextResponse.json({ error: "Invalid message id" }, { status: 400 });
   const userId = await getUserId();
   const rl = checkRate(`fork:${userId}`, FORK_LIMIT, FORK_WINDOW_MS);
   if (!rl.allowed)
@@ -56,9 +60,6 @@ export async function POST(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // 2. Make sure the fork point belongs to this campaign.
-  const msgIdNum = Number(msgId);
-  if (!Number.isSafeInteger(msgIdNum) || msgIdNum < 1)
-    return NextResponse.json({ error: "Invalid message id" }, { status: 400 });
   const { data: fork } = await admin
     .from("dm_messages")
     .select("id, created_at")
