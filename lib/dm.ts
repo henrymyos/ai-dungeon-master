@@ -470,5 +470,6 @@ export const DM_MODEL = MODEL;
 
 /** Request options for side calls the player waits on but the story can do without
  *  (opening, arc, recap, auto-scene): fail in seconds and fall back, instead of the
- *  SDK's 10-minute timeout x 3 tries running past the route's time limit. */
-export const SIDE_CALL = { timeout: 15_000, maxRetries: 1 } as const;
+ *  SDK's 10-minute timeout x 3 tries running past the route's time limit.
+ *  No retries: the SDK retries timeouts too, so one retry made a stall cost 2x the timeout. */
+export const SIDE_CALL = { timeout: 15_000, maxRetries: 0 } as const;
