@@ -1,11 +1,9 @@
 import "server-only";
 import { db, type DmCharacter, type DmStatus, type InventoryItem } from "@/lib/db";
+import { hash, storeImage, togetherImage } from "@/lib/together-image";
 
-const TOGETHER_ENDPOINT = "https://api.together.xyz/v1/images/generations";
-const TOGETHER_MODEL = "black-forest-labs/FLUX.1-schnell";
 const WIDTH = 512;
 const HEIGHT = 640;
-const STEPS = 4;
 
 const STYLE_SUFFIX =
   ", dark fantasy character portrait, painterly, soft moody rim light, head-and-shoulders, neutral dark background, no text, no watermark";
@@ -17,12 +15,6 @@ const CLASS_FRAME: Record<string, string> = {
   Mage: "a robed mage with sigil-marked sleeves",
   Ranger: "a green-cloaked ranger with a longbow slung over one shoulder",
 };
-
-function hash(s: string): string {
-  let h = 7;
-  for (const ch of s) h = ((h << 5) - h + ch.charCodeAt(0)) >>> 0;
-  return h.toString(36);
-}
 
 /** A stable signature of everything that would change the portrait. Two
  *  characters with the same signature can share an image. */
@@ -76,8 +68,6 @@ function looksWearableOrCarried(i: InventoryItem): boolean {
     t,
   );
 }
-
-type TogetherResponse = { data?: { url?: string }[]; error?: { message?: string } };
 
 /**
  * Regenerate the character's portrait if the signature of their current
@@ -136,61 +126,15 @@ export async function refreshPortraitIfStale(
     }
   } catch {}
 
-  let tempUrl: string | null = null;
-  try {
-    const res = await fetch(TOGETHER_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: TOGETHER_MODEL,
-        prompt: prompt + STYLE_SUFFIX,
-        width: WIDTH,
-        height: HEIGHT,
-        steps: STEPS,
-        n: 1,
-        response_format: "url",
-      }),
-      // Same caps as lib/imagegen.ts: a stalled call would hold this campaign's
-      // runCoalesced slot forever, so its portrait never refreshes on this instance.
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      console.warn("Portrait Together non-OK", res.status, await res.text().catch(() => ""));
-      return ch.portrait_url ?? null;
-    }
-    const json = (await res.json()) as TogetherResponse;
-    tempUrl = json.data?.[0]?.url ?? null;
-  } catch (err) {
-    console.warn("Portrait Together fetch failed", err);
-    return ch.portrait_url ?? null;
-  }
+  const tempUrl = await togetherImage(apiKey, prompt + STYLE_SUFFIX, WIDTH, HEIGHT, "Portrait");
   if (!tempUrl) return ch.portrait_url ?? null;
-
-  try {
-    const imgRes = await fetch(tempUrl, { signal: AbortSignal.timeout(10_000) });
-    if (!imgRes.ok) return tempUrl;
-    const buf = new Uint8Array(await imgRes.arrayBuffer());
-    const { error } = await bucket.upload(path, buf as unknown as ArrayBuffer, {
-      contentType: "image/jpeg",
-      upsert: true,
-    });
-    if (error) {
-      console.warn("Portrait upload failed", error.message);
-      return tempUrl;
-    }
-    const url = bucket.getPublicUrl(path).data.publicUrl;
-    await admin
-      .from("dm_characters")
-      .update({ portrait_url: url, portrait_hash: sig })
-      .eq("id", ch.id);
-    return url;
-  } catch (err) {
-    console.warn("Portrait storage step failed", err);
-    return tempUrl;
-  }
+  const url = await storeImage(bucket, path, tempUrl, "Portrait");
+  if (!url) return tempUrl;
+  await admin
+    .from("dm_characters")
+    .update({ portrait_url: url, portrait_hash: sig })
+    .eq("id", ch.id);
+  return url;
 }
 
 /** Fire-and-forget wrapper: never awaited from request paths, so the
