@@ -133,11 +133,13 @@ function Section({
   return (
     <div>
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="w-full min-h-(--tap) flex items-center justify-between text-xs uppercase tracking-wider text-[var(--muted)] hover:text-zinc-100 transition-colors"
       >
         <span>{title}</span>
-        <span className={`transition-transform ${open ? "rotate-90" : ""}`}>
+        <span aria-hidden="true" className={`transition-transform ${open ? "rotate-90" : ""}`}>
           ›
         </span>
       </button>

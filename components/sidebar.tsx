@@ -313,8 +313,10 @@ function UsageFooter({ usage }: { usage: UsageSummary | null }) {
   return (
     <div className="border-t border-[var(--border)]">
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="w-full px-5 py-3 flex items-center justify-between text-xs text-[var(--muted)] hover:bg-[#1a1410]/60 transition-colors"
+        className="w-full min-h-(--tap) px-5 py-3 flex items-center justify-between text-xs text-[var(--muted)] hover:bg-[#1a1410]/60 transition-colors"
       >
         <span>
           {usage.turns} {usage.turns === 1 ? "turn" : "turns"}
