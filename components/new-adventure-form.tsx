@@ -260,13 +260,15 @@ function ClassPicker({
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") close();
+      // Capture phase + stopPropagation: the form's own document Escape handler
+      // (registered first) would otherwise close the whole modal too.
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
     }
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
