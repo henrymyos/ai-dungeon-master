@@ -246,6 +246,13 @@ function ClassPicker({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  // The list unmounts on close, so without this a keyboard user's focus falls to <body>.
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -253,7 +260,7 @@ function ClassPicker({
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") close();
     }
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -266,9 +273,9 @@ function ClassPicker({
   return (
     <div ref={ref} className="relative">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Class: ${value}`}
         className={`w-full min-h-(--tap) flex items-center justify-between bg-zinc-900/60 border rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
@@ -285,7 +292,6 @@ function ClassPicker({
       </button>
       {open && (
         <ul
-          role="listbox"
           className="absolute top-full left-0 right-0 mt-1 rounded-(--r-sm) border border-[var(--border)]
                      bg-[#100c08]/95 backdrop-blur-sm overflow-hidden z-20
                      shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)]"
@@ -294,12 +300,13 @@ function ClassPicker({
           {CLASSES.map((c) => {
             const selected = value === c;
             return (
-              <li key={c} role="option" aria-selected={selected}>
+              <li key={c}>
                 <button
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     onChange(c);
-                    setOpen(false);
+                    close();
                   }}
                   className={`w-full min-h-(--tap) text-left px-3 py-2 transition-colors ${
                     selected
