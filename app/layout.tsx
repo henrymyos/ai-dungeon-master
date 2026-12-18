@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,6 +18,7 @@ const DESCRIPTION =
   "A text adventure where Claude is the dungeon master. Type what you do; the world responds.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: TITLE, template: "%s · AI Dungeon Master" },
   description: DESCRIPTION,
   applicationName: TITLE,
