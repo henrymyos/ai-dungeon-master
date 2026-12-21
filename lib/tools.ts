@@ -130,6 +130,23 @@ function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n));
 }
 
+/** The active enemy the DM means: exact name first, then a substring either way,
+ *  so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. */
+export function pickEnemy<T extends { name: string; is_active: boolean }>(
+  enemies: T[] | null,
+  target: string,
+): T | undefined {
+  const t = target.toLowerCase();
+  const up = (enemies ?? []).filter((e) => e.is_active);
+  return (
+    up.find((e) => e.name.toLowerCase() === t) ??
+    up.find((e) => e.name.toLowerCase().includes(t) || t.includes(e.name.toLowerCase()))
+  );
+}
+
+// Every query below ends in throwOnError(): a failed read used to look like an
+// empty inventory (and the write then wiped it), and a failed write was still
+// reported to the DM and the player as done.
 export async function executeTool(
   name: string,
   input: unknown,
@@ -212,13 +229,15 @@ export async function executeTool(
         .from("dm_characters")
         .select("hp, max_hp")
         .eq("campaign_id", campaignId)
-        .single();
+        .single()
+        .throwOnError();
       if (!ch) throw new Error("Character not found");
       const next = clamp(ch.hp + delta, 0, ch.max_hp);
       await admin
         .from("dm_characters")
         .update({ hp: next, updated_at: new Date().toISOString() })
-        .eq("campaign_id", campaignId);
+        .eq("campaign_id", campaignId)
+        .throwOnError();
       return {
         kind: "update_hp",
         delta,
@@ -236,8 +255,9 @@ export async function executeTool(
         .from("dm_characters")
         .select("inventory")
         .eq("campaign_id", campaignId)
-        .single();
-      const inv: InventoryItem[] = (ch?.inventory as InventoryItem[]) ?? [];
+        .single()
+        .throwOnError();
+      const inv: InventoryItem[] = (ch.inventory as InventoryItem[]) ?? [];
       const idx = inv.findIndex(
         (i) => i.item.toLowerCase() === item.toLowerCase(),
       );
@@ -246,7 +266,8 @@ export async function executeTool(
       await admin
         .from("dm_characters")
         .update({ inventory: inv, updated_at: new Date().toISOString() })
-        .eq("campaign_id", campaignId);
+        .eq("campaign_id", campaignId)
+        .throwOnError();
       refreshPortraitInBackground(campaignId);
       return { kind: "add_item", item, quantity };
     }
@@ -282,8 +303,9 @@ export async function executeTool(
         .from("dm_characters")
         .select("inventory")
         .eq("campaign_id", campaignId)
-        .single();
-      const inv: InventoryItem[] = (ch?.inventory as InventoryItem[]) ?? [];
+        .single()
+        .throwOnError();
+      const inv: InventoryItem[] = (ch.inventory as InventoryItem[]) ?? [];
       const idx = inv.findIndex(
         (i) => i.item.toLowerCase() === item.toLowerCase(),
       );
@@ -296,7 +318,8 @@ export async function executeTool(
       await admin
         .from("dm_characters")
         .update({ inventory: inv, updated_at: new Date().toISOString() })
-        .eq("campaign_id", campaignId);
+        .eq("campaign_id", campaignId)
+        .throwOnError();
       refreshPortraitInBackground(campaignId);
       return { kind: "remove_item", item, quantity, remaining };
     }
@@ -327,7 +350,8 @@ export async function executeTool(
         .from("dm_npcs")
         .select("id, relationship, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(npcName));
+        .ilike("name", likeExact(npcName))
+        .throwOnError();
       const existing = pickByName(matches, npcName);
 
       if (existing) {
@@ -343,7 +367,8 @@ export async function executeTool(
             notes: notes ?? undefined,
             last_seen_at: new Date().toISOString(),
           })
-          .eq("id", existing.id);
+          .eq("id", existing.id)
+          .throwOnError();
         return {
           kind: "record_npc",
           name: npcName,
@@ -364,7 +389,8 @@ export async function executeTool(
         attitude,
         relationship,
         notes,
-      });
+      })
+        .throwOnError();
       return {
         kind: "record_npc",
         name: npcName,
@@ -386,7 +412,8 @@ export async function executeTool(
         .from("dm_locations")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(locName));
+        .ilike("name", likeExact(locName))
+        .throwOnError();
       const existing = pickByName(matches, locName);
 
       if (existing) {
@@ -397,7 +424,8 @@ export async function executeTool(
             notes: notes ?? undefined,
             last_visited_at: new Date().toISOString(),
           })
-          .eq("id", existing.id);
+          .eq("id", existing.id)
+          .throwOnError();
         return {
           kind: "record_location",
           name: locName,
@@ -411,7 +439,8 @@ export async function executeTool(
         name: locName,
         description,
         notes,
-      });
+      })
+        .throwOnError();
       return {
         kind: "record_location",
         name: locName,
@@ -431,7 +460,8 @@ export async function executeTool(
         .from("dm_campaigns")
         .select("time_minutes, day_count, weather")
         .eq("id", campaignId)
-        .single();
+        .single()
+        .throwOnError();
       if (!cam) throw new Error("Campaign missing");
 
       const totalMins = (cam.time_minutes ?? 0) + mins;
@@ -448,7 +478,8 @@ export async function executeTool(
           weather,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", campaignId);
+        .eq("id", campaignId)
+        .throwOnError();
 
       return {
         kind: "advance_time",
@@ -464,7 +495,8 @@ export async function executeTool(
       const admin = db();
       await admin
         .from("dm_lore")
-        .insert({ campaign_id: campaignId, fact });
+        .insert({ campaign_id: campaignId, fact })
+        .throwOnError();
       return { kind: "record_lore", fact };
     }
     case "apply_status_effect": {
@@ -487,7 +519,8 @@ export async function executeTool(
         .from("dm_characters")
         .select("id")
         .eq("campaign_id", campaignId)
-        .single();
+        .single()
+        .throwOnError();
       if (!ch) throw new Error("Character not found");
 
       let expires_at_minutes: number | null = null;
@@ -496,7 +529,8 @@ export async function executeTool(
           .from("dm_campaigns")
           .select("time_minutes, day_count")
           .eq("id", campaignId)
-          .single();
+          .single()
+          .throwOnError();
         const dayMins = ((cam?.day_count ?? 1) - 1) * 1440 + (cam?.time_minutes ?? 0);
         expires_at_minutes = dayMins + duration;
       }
@@ -506,14 +540,16 @@ export async function executeTool(
         .from("dm_statuses")
         .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName));
+        .ilike("name", likeExact(statusName))
+        .throwOnError();
       const existing = pickByName(matches, statusName);
 
       if (existing) {
         await admin
           .from("dm_statuses")
           .update({ kind: effectKind, description, expires_at_minutes })
-          .eq("id", existing.id);
+          .eq("id", existing.id)
+          .throwOnError();
       } else {
         await admin.from("dm_statuses").insert({
           character_id: ch.id,
@@ -521,7 +557,8 @@ export async function executeTool(
           kind: effectKind,
           description,
           expires_at_minutes,
-        });
+        })
+          .throwOnError();
       }
       // Injuries / buffs can colour the portrait — refresh in background.
       if (effectKind === "injury" || effectKind === "buff")
@@ -541,16 +578,18 @@ export async function executeTool(
         .from("dm_characters")
         .select("id")
         .eq("campaign_id", campaignId)
-        .single();
+        .single()
+        .throwOnError();
       if (!ch) throw new Error("Character not found");
       const { data: matches } = await admin
         .from("dm_statuses")
         .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName));
+        .ilike("name", likeExact(statusName))
+        .throwOnError();
       const existing = pickByName(matches, statusName);
       if (existing) {
-        await admin.from("dm_statuses").delete().eq("id", existing.id);
+        await admin.from("dm_statuses").delete().eq("id", existing.id).throwOnError();
       }
       if (existing) refreshPortraitInBackground(campaignId);
       return {
@@ -572,7 +611,8 @@ export async function executeTool(
         .from("dm_encounters")
         .update({ status: "resolved", ended_at: new Date().toISOString() })
         .eq("campaign_id", campaignId)
-        .eq("status", "active");
+        .eq("status", "active")
+        .throwOnError();
 
       const { data: enc, error } = await admin
         .from("dm_encounters")
@@ -597,7 +637,7 @@ export async function executeTool(
             typeof e.description === "string" ? e.description : null,
         }));
       if (enemyRows.length > 0) {
-        await admin.from("dm_enemies").insert(enemyRows);
+        await admin.from("dm_enemies").insert(enemyRows).throwOnError();
       }
 
       return {
@@ -624,21 +664,17 @@ export async function executeTool(
         .select("id")
         .eq("campaign_id", campaignId)
         .eq("status", "active")
-        .maybeSingle();
+        .maybeSingle()
+        .throwOnError();
       if (!enc) throw new Error("No active encounter");
 
       // Fuzzy match: case-insensitive substring.
       const { data: enemies } = await admin
         .from("dm_enemies")
         .select("id, name, hp, max_hp, is_active")
-        .eq("encounter_id", enc.id);
-      const enemy = (enemies ?? []).find(
-        (e) =>
-          e.is_active &&
-          (e.name.toLowerCase() === targetName.toLowerCase() ||
-            e.name.toLowerCase().includes(targetName.toLowerCase()) ||
-            targetName.toLowerCase().includes(e.name.toLowerCase())),
-      );
+        .eq("encounter_id", enc.id)
+        .throwOnError();
+      const enemy = pickEnemy(enemies, targetName);
       if (!enemy) throw new Error(`Enemy "${targetName}" not found`);
 
       const nextHp = Math.max(0, enemy.hp - amount);
@@ -649,7 +685,8 @@ export async function executeTool(
           hp: nextHp,
           is_active: !defeated,
         })
-        .eq("id", enemy.id);
+        .eq("id", enemy.id)
+        .throwOnError();
 
       return {
         kind: "damage_enemy",
@@ -664,30 +701,29 @@ export async function executeTool(
     case "defeat_enemy": {
       const targetName = String(args.name ?? "").trim();
       const reason = String(args.reason ?? "");
+      if (!targetName) throw new Error("Enemy name required");
+
       const admin = db();
       const { data: enc } = await admin
         .from("dm_encounters")
         .select("id")
         .eq("campaign_id", campaignId)
         .eq("status", "active")
-        .maybeSingle();
+        .maybeSingle()
+        .throwOnError();
       if (!enc) throw new Error("No active encounter");
       const { data: enemies } = await admin
         .from("dm_enemies")
         .select("id, name, is_active")
-        .eq("encounter_id", enc.id);
-      const enemy = (enemies ?? []).find(
-        (e) =>
-          e.is_active &&
-          (e.name.toLowerCase() === targetName.toLowerCase() ||
-            e.name.toLowerCase().includes(targetName.toLowerCase()) ||
-            targetName.toLowerCase().includes(e.name.toLowerCase())),
-      );
+        .eq("encounter_id", enc.id)
+        .throwOnError();
+      const enemy = pickEnemy(enemies, targetName);
       if (!enemy) throw new Error(`Enemy "${targetName}" not found`);
       await admin
         .from("dm_enemies")
         .update({ is_active: false, hp: 0 })
-        .eq("id", enemy.id);
+        .eq("id", enemy.id)
+        .throwOnError();
       return { kind: "defeat_enemy", name: enemy.name, reason };
     }
     case "record_quest": {
@@ -699,18 +735,21 @@ export async function executeTool(
         .from("dm_quests")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName));
+        .ilike("name", likeExact(qName))
+        .throwOnError();
       const existing = pickByName(matches, qName);
       if (existing) {
         await admin
           .from("dm_quests")
           .update({ description, updated_at: new Date().toISOString() })
-          .eq("id", existing.id);
+          .eq("id", existing.id)
+          .throwOnError();
         return { kind: "record_quest", name: qName, description, isNew: false };
       }
       await admin
         .from("dm_quests")
-        .insert({ campaign_id: campaignId, name: qName, description });
+        .insert({ campaign_id: campaignId, name: qName, description })
+        .throwOnError();
       return { kind: "record_quest", name: qName, description, isNew: true };
     }
     case "update_quest_status": {
@@ -726,7 +765,8 @@ export async function executeTool(
         .from("dm_quests")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName));
+        .ilike("name", likeExact(qName))
+        .throwOnError();
       const existing = pickByName(matches, qName);
       if (!existing)
         return { kind: "update_quest_status", name: qName, status, found: false };
@@ -737,7 +777,8 @@ export async function executeTool(
           notes: notes ?? undefined,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", existing.id);
+        .eq("id", existing.id)
+        .throwOnError();
       return { kind: "update_quest_status", name: qName, status, found: true };
     }
     case "advance_arc": {
@@ -747,7 +788,8 @@ export async function executeTool(
         .from("dm_campaigns")
         .select("current_beat, story_arc")
         .eq("id", campaignId)
-        .single();
+        .single()
+        .throwOnError();
       if (!cam) throw new Error("Campaign missing");
       const arc = cam.story_arc as
         | { acts: { name: string; beats: { title: string; goal: string }[] }[] }
@@ -763,7 +805,8 @@ export async function executeTool(
           current_beat: nextBeat,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", campaignId);
+        .eq("id", campaignId)
+        .throwOnError();
       return {
         kind: "advance_arc",
         new_beat: nextBeat,
@@ -780,7 +823,8 @@ export async function executeTool(
         .select("id")
         .eq("campaign_id", campaignId)
         .eq("status", "active")
-        .maybeSingle();
+        .maybeSingle()
+        .throwOnError();
       if (!enc) {
         return { kind: "end_encounter", outcome, remaining: 0 };
       }
@@ -788,7 +832,8 @@ export async function executeTool(
         .from("dm_enemies")
         .select("id")
         .eq("encounter_id", enc.id)
-        .eq("is_active", true);
+        .eq("is_active", true)
+        .throwOnError();
       const remaining = enemies?.length ?? 0;
       await admin
         .from("dm_encounters")
@@ -797,7 +842,8 @@ export async function executeTool(
           outcome,
           ended_at: new Date().toISOString(),
         })
-        .eq("id", enc.id);
+        .eq("id", enc.id)
+        .throwOnError();
       return { kind: "end_encounter", outcome, remaining };
     }
     default:
