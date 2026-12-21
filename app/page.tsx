@@ -125,15 +125,26 @@ function PageInner() {
 
   useEffect(() => {
     if (!activeId) return;
-    loadCharacter(activeId).then(setCharacter);
-    loadWorld(activeId).then(setWorld);
+    // A slow reply for the adventure just left must not replace this one's sheet.
+    let cancelled = false;
+    loadCharacter(activeId).then((c) => {
+      if (!cancelled) setCharacter(c);
+    });
+    loadWorld(activeId).then((w) => {
+      if (!cancelled) setWorld(w);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeId]);
 
   // Portrait generation runs in the background after campaign creation
   // and after gear changes. Poll the character endpoint until a portrait
-  // shows up (or we give up after ~45s).
+  // shows up (or we give up after ~45s). Depends on whether one is missing, not
+  // on `character`: each poll replaces that object, which restarted the count.
+  const needsPortrait = !!character && !character.portrait_url;
   useEffect(() => {
-    if (!activeId || !character || character.portrait_url) return;
+    if (!activeId || !needsPortrait) return;
     let cancelled = false;
     let attempts = 0;
     const id = setInterval(() => {
@@ -142,13 +153,15 @@ function PageInner() {
         return;
       }
       attempts += 1;
-      fetchCharacter(activeId);
+      loadCharacter(activeId).then((c) => {
+        if (c && !cancelled) setCharacter(c);
+      });
     }, 3000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [activeId, character, fetchCharacter]);
+  }, [activeId, needsPortrait]);
 
   async function newCampaign(payload?: NewAdventurePayload) {
     if (creating) return;
