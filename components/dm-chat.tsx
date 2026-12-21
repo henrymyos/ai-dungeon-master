@@ -206,6 +206,9 @@ export function DmChat({
     })();
     return () => {
       cancelled = true;
+      // Leaving mid-reply: stop listening, or this adventure's events land in the
+      // next one. The server still finishes and saves the turn.
+      abortRef.current?.abort();
     };
   }, [campaignId, toast]);
 
