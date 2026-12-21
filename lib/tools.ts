@@ -109,12 +109,21 @@ export type ToolEvent =
       note: string | null;
     };
 
-/** Escape LIKE wildcards so `.ilike("name", …)` is an exact case-insensitive
- *  match: a model-chosen name like "100%" or "Old_Tom" must not match
- *  other rows (or several, which makes maybeSingle() return null). */
-// shortcut: PostgREST also reads "*" as "%"; unescaped since names rarely hold "*", fix if one does.
+/** Escape LIKE wildcards for `.ilike("name", …)`: a model-chosen name like
+ *  "100%" or "Old_Tom" must not match other rows. PostgREST turns every "*"
+ *  into "%" and has no escape for it, so "*" becomes "_" (still matches the
+ *  literal "*") and pickByName() makes the result exact. */
 export function likeExact(s: string) {
-  return s.replace(/[\\%_]/g, "\\$&");
+  return s.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "_");
+}
+
+/** The row whose name equals `name` case-insensitively, from the ilike rows. */
+export function pickByName<T extends { name: string }>(
+  rows: T[] | null,
+  name: string,
+): T | null {
+  const want = name.toLowerCase();
+  return rows?.find((r) => r.name.toLowerCase() === want) ?? null;
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -314,12 +323,12 @@ export async function executeTool(
       if (!npcName) throw new Error("NPC name required");
 
       const admin = db();
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_npcs")
-        .select("id, relationship")
+        .select("id, relationship, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(npcName))
-        .maybeSingle();
+        .ilike("name", likeExact(npcName));
+      const existing = pickByName(matches, npcName);
 
       if (existing) {
         await admin
@@ -373,12 +382,12 @@ export async function executeTool(
       if (!locName) throw new Error("Location name required");
 
       const admin = db();
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_locations")
-        .select("id")
+        .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(locName))
-        .maybeSingle();
+        .ilike("name", likeExact(locName));
+      const existing = pickByName(matches, locName);
 
       if (existing) {
         await admin
@@ -493,12 +502,12 @@ export async function executeTool(
       }
 
       // Upsert by case-insensitive name.
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_statuses")
-        .select("id")
+        .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName))
-        .maybeSingle();
+        .ilike("name", likeExact(statusName));
+      const existing = pickByName(matches, statusName);
 
       if (existing) {
         await admin
@@ -534,12 +543,12 @@ export async function executeTool(
         .eq("campaign_id", campaignId)
         .single();
       if (!ch) throw new Error("Character not found");
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_statuses")
-        .select("id")
+        .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName))
-        .maybeSingle();
+        .ilike("name", likeExact(statusName));
+      const existing = pickByName(matches, statusName);
       if (existing) {
         await admin.from("dm_statuses").delete().eq("id", existing.id);
       }
@@ -686,12 +695,12 @@ export async function executeTool(
       const description = String(args.description ?? "").trim();
       if (!qName || !description) throw new Error("Quest needs name + description");
       const admin = db();
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_quests")
-        .select("id")
+        .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName))
-        .maybeSingle();
+        .ilike("name", likeExact(qName));
+      const existing = pickByName(matches, qName);
       if (existing) {
         await admin
           .from("dm_quests")
@@ -713,12 +722,12 @@ export async function executeTool(
         : "active";
       const notes = typeof args.notes === "string" ? args.notes : null;
       const admin = db();
-      const { data: existing } = await admin
+      const { data: matches } = await admin
         .from("dm_quests")
-        .select("id")
+        .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName))
-        .maybeSingle();
+        .ilike("name", likeExact(qName));
+      const existing = pickByName(matches, qName);
       if (!existing)
         return { kind: "update_quest_status", name: qName, status, found: false };
       await admin
