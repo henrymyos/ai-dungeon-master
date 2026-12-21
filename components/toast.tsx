@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -51,12 +52,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((m) => m.filter((t) => t.id !== id));
   }, []);
 
-  const api: Ctx = {
-    push,
-    success: (m) => push("success", m),
-    error: (m) => push("error", m),
-    info: (m) => push("info", m),
-  };
+  // Stable identity: effects depend on it, and a fresh object per toast made a
+  // failed story load toast, reload, fail and toast again without end.
+  const api = useMemo<Ctx>(
+    () => ({
+      push,
+      success: (m) => push("success", m),
+      error: (m) => push("error", m),
+      info: (m) => push("info", m),
+    }),
+    [push],
+  );
 
   return (
     <ToastCtx.Provider value={api}>
