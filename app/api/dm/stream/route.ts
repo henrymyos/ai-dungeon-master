@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
 import {
@@ -16,6 +17,7 @@ import { getUserId } from "@/lib/user";
 import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
 import { generateScene } from "@/lib/imagegen";
+import { sseStream } from "@/lib/sse";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -85,9 +87,11 @@ export async function POST(req: Request) {
   // Persist the player turn immediately.
   // Stop before calling Claude if the turn can't be saved: otherwise the
   // reply is paid for but the player's action is missing from the log.
-  const { error: turnErr } = await admin
+  const { data: turn, error: turnErr } = await admin
     .from("dm_messages")
-    .insert({ campaign_id: campaignId, role: "user", content: action });
+    .insert({ campaign_id: campaignId, role: "user", content: action })
+    .select("id")
+    .single();
   if (turnErr) {
     return new Response(JSON.stringify({ error: "Could not save your turn." }), {
       status: 500,
@@ -127,207 +131,213 @@ export async function POST(req: Request) {
   // hands it over, saving a re-read; on failure loadDmContext reads it).
   const { recap, recent } = await loadDmContext(campaignId, summary?.recap);
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      const send = (event: object) => {
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
-        );
-      };
+  const { body, finished } = sseStream(async (send, gone) => {
+    const totals = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_creation_tokens: 0,
+    };
 
-      const totals = {
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_read_tokens: 0,
-        cache_creation_tokens: 0,
-      };
+    try {
+      if (nextTitle) send({ type: "title", title: nextTitle });
+      if (summarizedCount)
+        send({ type: "summarized", messagesCollapsed: summarizedCount });
 
-      try {
-        if (nextTitle) send({ type: "title", title: nextTitle });
-        if (summarizedCount)
-          send({ type: "summarized", messagesCollapsed: summarizedCount });
-
-        // Build messages. The recap, if present, becomes a fake assistant
-        // turn at the very start ("Previously…") so Claude treats it as
-        // canon without thinking it's a player utterance.
-        const messages: Anthropic.MessageParam[] = [];
-        if (recap) {
-          messages.push({
-            role: "assistant",
-            content: `[Previously…]\n${recap}`,
-          });
-        }
-        for (const m of recent) {
-          messages.push({ role: m.role, content: m.content });
-        }
-
-        // Split: cache the static instructions block (stable), then
-        // append the dynamic state without a cache_control so it doesn't
-        // poison the cache when HP / NPCs / time change between turns.
-        const dynamic = buildDynamicStateBlock(
-          character,
-          world,
-          (campaign as { scenario?: string | null }).scenario ?? null,
-        );
-        const system: Anthropic.TextBlockParam[] = [
-          {
-            type: "text",
-            text: buildStaticSystemPrompt(),
-            cache_control: { type: "ephemeral" },
-          },
-          ...(dynamic ? [{ type: "text" as const, text: dynamic }] : []),
-        ];
-
-        const client = anthropic();
-
-        let accumulatedText = "";
-        let lastScene: SceneEvent | null = null;
-        const maxIterations = 6;
-        for (let i = 0; i < maxIterations; i++) {
-          const resp = await client.messages.create({
-            model: DM_MODEL,
-            max_tokens: 700,
-            // Tools + static prompt (~3.5K tokens) sit under Haiku 4.5's 4096-token
-            // cache minimum, so the system marker alone never caches. The automatic
-            // marker caches the whole prefix, so tool-loop rounds re-read it at 0.1x.
-            cache_control: { type: "ephemeral" },
-            system,
-            tools: DM_TOOLS,
-            messages,
-          });
-
-          totals.input_tokens += resp.usage.input_tokens ?? 0;
-          totals.output_tokens += resp.usage.output_tokens ?? 0;
-          totals.cache_read_tokens +=
-            resp.usage.cache_read_input_tokens ?? 0;
-          totals.cache_creation_tokens +=
-            resp.usage.cache_creation_input_tokens ?? 0;
-
-          for (const block of resp.content) {
-            if (block.type === "text" && block.text) {
-              send({ type: "token", text: block.text });
-              accumulatedText += block.text;
-            }
-          }
-
-          if (resp.stop_reason !== "tool_use") break;
-
-          const toolUseBlocks = resp.content.filter(
-            (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
-          );
-          const toolResultContent: Anthropic.ToolResultBlockParam[] = [];
-          for (const block of toolUseBlocks) {
-            let event: ToolEvent;
-            try {
-              event = await executeTool(
-                block.name,
-                block.input,
-                campaignId,
-              );
-              if (event.kind === "set_scene") lastScene = event;
-              send({ type: "tool", event });
-              toolResultContent.push({
-                type: "tool_result",
-                tool_use_id: block.id,
-                content: JSON.stringify(event),
-              });
-            } catch (e) {
-              toolResultContent.push({
-                type: "tool_result",
-                tool_use_id: block.id,
-                is_error: true,
-                content:
-                  e instanceof Error ? e.message : "tool error",
-              });
-            }
-          }
-
-          messages.push({ role: "assistant", content: resp.content });
-          messages.push({ role: "user", content: toolResultContent });
-        }
-
-        // Fallback: if the DM didn't explicitly call set_scene this turn,
-        // synthesize one from the narration so the player always gets a
-        // fresh illustration. Uses the most recent scene on this campaign
-        // as continuity context so dialogue-only turns don't randomly
-        // teleport the camera.
-        if (!lastScene && accumulatedText.trim().length > 0) {
-          try {
-            const { data: prior } = await admin
-              .from("dm_messages")
-              .select("scene")
-              .eq("campaign_id", campaignId)
-              .not("scene", "is", null)
-              .order("id", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            const priorScene =
-              (prior?.scene as {
-                location?: string;
-                mood?: string;
-              } | null) ?? null;
-            const spec = await sceneFromNarration(accumulatedText, {
-              lastLocation: priorScene?.location ?? null,
-              lastMood: priorScene?.mood ?? null,
-            });
-            if (spec) {
-              const image_url = await generateScene(
-                spec.image_prompt,
-                campaignId,
-              );
-              const synth: SceneEvent = {
-                kind: "set_scene",
-                location: spec.location,
-                mood: spec.mood,
-                image_prompt: spec.image_prompt,
-                image_url,
-              };
-              lastScene = synth;
-              send({ type: "tool", event: synth });
-            }
-          } catch (e) {
-            // Non-fatal — narration still lands, just without a fresh image.
-            console.warn("auto-scene fallback failed", e);
-          }
-        }
-
-        if (accumulatedText.length > 0) {
-          const { error: saveErr } = await admin.from("dm_messages").insert({
-            campaign_id: campaignId,
-            role: "assistant",
-            content: accumulatedText,
-            scene: lastScene
-              ? {
-                  location: lastScene.location,
-                  mood: lastScene.mood,
-                  image_prompt: lastScene.image_prompt,
-                  image_url: lastScene.image_url,
-                }
-              : null,
-            input_tokens: totals.input_tokens,
-            output_tokens: totals.output_tokens,
-            cache_read_tokens: totals.cache_read_tokens,
-            cache_creation_tokens: totals.cache_creation_tokens,
-          });
-          // Tell the player now; otherwise the reply vanishes on reload.
-          if (saveErr) throw new Error("The DM's reply couldn't be saved.");
-        }
-
-        send({ type: "usage", usage: totals });
-        send({ type: "done" });
-      } catch (err) {
-        send({
-          type: "error",
-          message: err instanceof Error ? err.message : "DM call failed.",
+      // Build messages. The recap, if present, becomes a fake assistant
+      // turn at the very start ("Previously…") so Claude treats it as
+      // canon without thinking it's a player utterance.
+      const messages: Anthropic.MessageParam[] = [];
+      if (recap) {
+        messages.push({
+          role: "assistant",
+          content: `[Previously…]\n${recap}`,
         });
-      } finally {
-        controller.close();
       }
-    },
-  });
+      for (const m of recent) {
+        messages.push({ role: m.role, content: m.content });
+      }
 
-  return new Response(stream, {
+      // Split: cache the static instructions block (stable), then
+      // append the dynamic state without a cache_control so it doesn't
+      // poison the cache when HP / NPCs / time change between turns.
+      const dynamic = buildDynamicStateBlock(
+        character,
+        world,
+        (campaign as { scenario?: string | null }).scenario ?? null,
+      );
+      const system: Anthropic.TextBlockParam[] = [
+        {
+          type: "text",
+          text: buildStaticSystemPrompt(),
+          cache_control: { type: "ephemeral" },
+        },
+        ...(dynamic ? [{ type: "text" as const, text: dynamic }] : []),
+      ];
+
+      const client = anthropic();
+
+      let accumulatedText = "";
+      let lastScene: SceneEvent | null = null;
+      const maxIterations = 6;
+      for (let i = 0; i < maxIterations; i++) {
+        const resp = await client.messages.create({
+          model: DM_MODEL,
+          max_tokens: 700,
+          // Tools + static prompt (~3.5K tokens) sit under Haiku 4.5's 4096-token
+          // cache minimum, so the system marker alone never caches. The automatic
+          // marker caches the whole prefix, so tool-loop rounds re-read it at 0.1x.
+          cache_control: { type: "ephemeral" },
+          system,
+          tools: DM_TOOLS,
+          messages,
+        });
+
+        totals.input_tokens += resp.usage.input_tokens ?? 0;
+        totals.output_tokens += resp.usage.output_tokens ?? 0;
+        totals.cache_read_tokens +=
+          resp.usage.cache_read_input_tokens ?? 0;
+        totals.cache_creation_tokens +=
+          resp.usage.cache_creation_input_tokens ?? 0;
+
+        for (const block of resp.content) {
+          if (block.type === "text" && block.text) {
+            send({ type: "token", text: block.text });
+            accumulatedText += block.text;
+          }
+        }
+
+        if (resp.stop_reason !== "tool_use") break;
+
+        const toolUseBlocks = resp.content.filter(
+          (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
+        );
+        const toolResultContent: Anthropic.ToolResultBlockParam[] = [];
+        for (const block of toolUseBlocks) {
+          let event: ToolEvent;
+          try {
+            event = await executeTool(
+              block.name,
+              block.input,
+              campaignId,
+            );
+            if (event.kind === "set_scene") lastScene = event;
+            send({ type: "tool", event });
+            toolResultContent.push({
+              type: "tool_result",
+              tool_use_id: block.id,
+              content: JSON.stringify(event),
+            });
+          } catch (e) {
+            toolResultContent.push({
+              type: "tool_result",
+              tool_use_id: block.id,
+              is_error: true,
+              content:
+                e instanceof Error ? e.message : "tool error",
+            });
+          }
+        }
+
+        messages.push({ role: "assistant", content: resp.content });
+        messages.push({ role: "user", content: toolResultContent });
+      }
+
+      // Fallback: if the DM didn't explicitly call set_scene this turn,
+      // synthesize one from the narration so the player always gets a
+      // fresh illustration. Uses the most recent scene on this campaign
+      // as continuity context so dialogue-only turns don't randomly
+      // teleport the camera. Skipped when the player has left: nobody is
+      // waiting for an extra illustration.
+      if (!gone() && !lastScene && accumulatedText.trim().length > 0) {
+        try {
+          const { data: prior } = await admin
+            .from("dm_messages")
+            .select("scene")
+            .eq("campaign_id", campaignId)
+            .not("scene", "is", null)
+            .order("id", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const priorScene =
+            (prior?.scene as {
+              location?: string;
+              mood?: string;
+            } | null) ?? null;
+          const spec = await sceneFromNarration(accumulatedText, {
+            lastLocation: priorScene?.location ?? null,
+            lastMood: priorScene?.mood ?? null,
+          });
+          if (spec) {
+            const image_url = await generateScene(
+              spec.image_prompt,
+              campaignId,
+            );
+            const synth: SceneEvent = {
+              kind: "set_scene",
+              location: spec.location,
+              mood: spec.mood,
+              image_prompt: spec.image_prompt,
+              image_url,
+            };
+            lastScene = synth;
+            send({ type: "tool", event: synth });
+          }
+        } catch (e) {
+          // Non-fatal — narration still lands, just without a fresh image.
+          console.warn("auto-scene fallback failed", e);
+        }
+      }
+
+      // After Stop the player may already have rewound or replaced this turn;
+      // a late reply would then land under the wrong action.
+      if (gone()) {
+        const { data: latest } = await admin
+          .from("dm_messages")
+          .select("id")
+          .eq("campaign_id", campaignId)
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latest?.id !== turn.id) return;
+      }
+
+      if (accumulatedText.length > 0) {
+        const { error: saveErr } = await admin.from("dm_messages").insert({
+          campaign_id: campaignId,
+          role: "assistant",
+          content: accumulatedText,
+          scene: lastScene
+            ? {
+                location: lastScene.location,
+                mood: lastScene.mood,
+                image_prompt: lastScene.image_prompt,
+                image_url: lastScene.image_url,
+              }
+            : null,
+          input_tokens: totals.input_tokens,
+          output_tokens: totals.output_tokens,
+          cache_read_tokens: totals.cache_read_tokens,
+          cache_creation_tokens: totals.cache_creation_tokens,
+        });
+        // Tell the player now; otherwise the reply vanishes on reload.
+        if (saveErr) throw new Error("The DM's reply couldn't be saved.");
+      }
+
+      send({ type: "usage", usage: totals });
+      send({ type: "done" });
+    } catch (err) {
+      send({
+        type: "error",
+        message: err instanceof Error ? err.message : "DM call failed.",
+      });
+    }
+  });
+  // Keeps the function alive when the player disconnects mid-turn, so the
+  // reply is still saved for when they come back.
+  after(() => finished);
+
+  return new Response(body, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
