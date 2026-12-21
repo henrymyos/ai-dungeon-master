@@ -104,10 +104,17 @@ export function primeSpeech() {
   // intentionally empty
 }
 
-function stripMarkdown(text: string): string {
+/** Narration is rendered as GFM, so drop its syntax before the voice reads "asterisk" or "greater than" aloud. */
+export function stripMarkdown(text: string): string {
   return text
+    .replace(/^\s*([-*_])(\s*\1){2,}\s*$/gm, "")
+    .replace(/^\s*>+\s?/gm, "")
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, "")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\*(.+?)\*/g, "$1")
+    .replace(/(^|\W)__(.+?)__(?=\W|$)/g, "$1$2")
+    .replace(/(^|\W)_(.+?)_(?=\W|$)/g, "$1$2")
+    .replace(/~~(.+?)~~/g, "$1")
     .replace(/^#+\s*/gm, "")
     .replace(/`(.+?)`/g, "$1")
     .replace(/\[(.+?)\]\(.+?\)/g, "$1")
