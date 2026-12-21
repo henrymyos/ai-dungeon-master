@@ -236,6 +236,8 @@ export function DmChat({
     ]);
     if (forcedAction === undefined) setInput("");
     setBusy(true);
+    let started = false;
+    let flush = () => {};
 
     try {
       const ctrl = new AbortController();
@@ -251,6 +253,7 @@ export function DmChat({
         throw new Error(body.error ?? `DM call failed (${res.status})`);
       }
 
+      started = true;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -269,7 +272,7 @@ export function DmChat({
       // post-stream auto-generated set_scene (which leaves finalText
       // empty).
       let priorSegmentText = "";
-      const flush = () => {
+      flush = () => {
         if (!pending) {
           scheduled = false;
           return;
@@ -395,6 +398,9 @@ export function DmChat({
       onCampaignChanged?.();
       onStreamEnd?.();
     } catch (e) {
+      // Text still waiting for a frame (none run while a phone is locked) would
+      // go down with its empty card below.
+      flush();
       setMessages((m) =>
         m.filter(
           (msg) =>
@@ -405,7 +411,10 @@ export function DmChat({
             ),
         ),
       );
-      if (e instanceof Error && e.name !== "AbortError") {
+      if (started && e instanceof TypeError) {
+        // The connection dropped mid-reply; the server finishes and saves the turn.
+        toast.error("Connection lost. Reload in a moment to see the DM's reply.");
+      } else if (e instanceof Error && e.name !== "AbortError") {
         toast.error(e.message);
       }
     } finally {
@@ -425,7 +434,8 @@ export function DmChat({
   async function rewindLastTurn(): Promise<string | null> {
     if (!campaignId || busy) return null;
     // Optimistic: peel everything since the last user message off the local
-    // list. The server is the source of truth, so we'll refresh either way.
+    // list, and put it back if the server refuses.
+    const before = messages;
     let optimistic: string | null = null;
     setMessages((m) => {
       const out = [...m];
@@ -450,6 +460,7 @@ export function DmChat({
       };
       return lastUserAction ?? optimistic;
     } catch (e) {
+      setMessages(before);
       toast.error(e instanceof Error ? e.message : "Rewind failed.");
       return null;
     }
