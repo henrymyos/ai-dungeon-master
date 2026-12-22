@@ -310,7 +310,7 @@ export const DM_TOOLS: Anthropic.Tool[] = [
   {
     name: "damage_enemy",
     description:
-      "Deal damage to a named enemy in the active encounter. Negative amounts heal (rare). Reference enemies by the names you assigned in start_encounter; case insensitive substring match.",
+      "Deal damage to a named enemy in the active encounter. Reference enemies by the names you assigned in start_encounter; case insensitive substring match.",
     input_schema: {
       type: "object",
       properties: {

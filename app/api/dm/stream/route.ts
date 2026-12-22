@@ -130,7 +130,19 @@ export async function POST(req: Request) {
 
   // The history reads the recap, so it waits for the summarizer (which
   // hands it over, saving a re-read; on failure loadDmContext reads it).
-  const { recap, recent } = await loadDmContext(campaignId, summary?.recap);
+  const context = await loadDmContext(campaignId, summary?.recap).catch((e) => {
+    console.error("Couldn't read the story so far.", e);
+    return null;
+  });
+  if (!context) {
+    // The chat hands the text back on an error, so the saved turn has to go too.
+    await admin.from("dm_messages").delete().eq("id", turn.id);
+    return new Response(JSON.stringify({ error: "Couldn't read the story so far. Try again." }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  const { recap, recent } = context;
 
   const { body, finished } = sseStream(async (send, gone) => {
     const totals = {
@@ -191,6 +203,8 @@ export async function POST(req: Request) {
           cache_control: { type: "ephemeral" },
           system,
           tools: DM_TOOLS,
+          // No round is left to answer a tool call on the last pass, so it must narrate.
+          ...(i === maxIterations - 1 ? { tool_choice: { type: "none" as const } } : {}),
           messages,
         });
 

@@ -22,7 +22,7 @@ function ok<T>(res: { data: T; error: unknown }): T {
  * Fork a campaign at a specific message. The new campaign:
  *   - inherits the source's title (prefixed "Fork of "), recap (only
  *     when it ends at or before the fork point), time,
- *     weather, story arc, current beat
+ *     weather, story arc, current beat, scenario (the DM's setting)
  *   - copies the player's character and skills/inventory exactly
  *   - copies all NPCs, locations, lore, statuses, quests
  *   - copies messages up to and INCLUDING the fork point
@@ -51,7 +51,7 @@ export async function POST(
   const { data: source } = await admin
     .from("dm_campaigns")
     .select(
-      "id, title, summary, summary_through_message_id, time_minutes, day_count, weather, story_arc, current_beat",
+      "id, title, scenario, summary, summary_through_message_id, time_minutes, day_count, weather, story_arc, current_beat",
     )
     .eq("id", id)
     .eq("user_id", userId)
@@ -78,6 +78,7 @@ export async function POST(
     .insert({
       user_id: userId,
       title: newTitle.slice(0, 120),
+      scenario: source.scenario,
       // The recap is set after the messages copy (step 5): its cursor must
       // point at the fork's own message ids, not the source's.
       time_minutes: source.time_minutes,
