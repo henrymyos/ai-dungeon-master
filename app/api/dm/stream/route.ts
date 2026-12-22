@@ -148,6 +148,10 @@ export async function POST(req: Request) {
       cache_creation_tokens: 0,
     };
 
+    // Scenes are drawn while the DM keeps writing: it calls set_scene first,
+    // so waiting for the picture held up every word of the turn.
+    let scenes = Promise.resolve();
+
     try {
       if (nextTitle) send({ type: "title", title: nextTitle });
 
@@ -186,9 +190,6 @@ export async function POST(req: Request) {
 
       let accumulatedText = "";
       let lastScene: SceneEvent | null = null;
-      // Scenes are drawn while the DM keeps writing: it calls set_scene first,
-      // so waiting for the picture held up every word of the turn.
-      let scenes = Promise.resolve();
       const drawScene = (scene: SceneEvent) => {
         const image = generateScene(scene.image_prompt, campaignId);
         // Chained, so two scenes in one turn still arrive in order.
@@ -352,6 +353,8 @@ export async function POST(req: Request) {
       // The id lets the player branch from this reply without a reload.
       send({ type: "done", id: savedId });
     } catch (err) {
+      // The stream closes after this, and a picture still being drawn would be lost.
+      await scenes;
       send({
         type: "error",
         message: err instanceof Error ? err.message : "DM call failed.",
