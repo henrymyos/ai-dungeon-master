@@ -1,0 +1,24 @@
+type Row = { id: number; role: string; content: string };
+
+/**
+ * The rows of the last turn: trailing assistant rows, then the user row that
+ * prompted them. `rows` is newest first. Null when there is no user turn yet,
+ * or when the last saved action isn't `expected`, the one the player sees: a
+ * turn that never reached the server must not take the one before it down.
+ */
+export function lastTurn(
+  rows: Row[],
+  expected?: string,
+): { ids: number[]; action: string } | null {
+  const i = rows.findIndex((r) => r.role === "user");
+  if (i === -1) return null;
+  const action = rows[i].content;
+  if (expected !== undefined && action !== expected) return null;
+  return { ids: rows.slice(0, i + 1).map((r) => r.id), action };
+}
+
+/** `next` with a paragraph break in front when it would run into `prev`: the
+ *  DM narrates before and after a tool call without whitespace in between. */
+export function nextParagraph(prev: string, next: string): string {
+  return prev && !/\s$/.test(prev) && !/^\s/.test(next) ? `\n\n${next}` : next;
+}

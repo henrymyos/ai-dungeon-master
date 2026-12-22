@@ -253,6 +253,9 @@ export function DmChat({
       });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
+        // Refused (e.g. the hourly limit), so not saved: hand the text back.
+        setMessages((m) => m.filter((x) => x.id !== userId));
+        setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
         throw new Error(body.error ?? `DM call failed (${res.status})`);
       }
 
@@ -439,29 +442,21 @@ export function DmChat({
     // Optimistic: peel everything since the last user message off the local
     // list, and put it back if the server refuses.
     const before = messages;
-    let optimistic: string | null = null;
-    setMessages((m) => {
-      const out = [...m];
-      for (let i = out.length - 1; i >= 0; i--) {
-        const item = out[i];
-        if (item.kind === "msg" && item.role === "user") {
-          optimistic = item.content;
-          out.splice(i);
-          return out;
-        }
-      }
-      return out;
-    });
+    const last = before.findLastIndex((x) => x.kind === "msg" && x.role === "user");
+    const item = before[last];
+    if (item?.kind !== "msg") return null;
+    setMessages(before.slice(0, last));
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/rewind`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expected: item.content }),
       });
       if (!res.ok) throw new Error("Rewind failed.");
       const { lastUserAction } = (await res.json()) as {
         lastUserAction: string | null;
       };
-      return lastUserAction ?? optimistic;
+      return lastUserAction ?? item.content;
     } catch (e) {
       setMessages(before);
       toast.error(e instanceof Error ? e.message : "Rewind failed.");
@@ -483,7 +478,8 @@ export function DmChat({
   async function editAndResend(newText: string) {
     const trimmed = newText.trim();
     if (!trimmed) return;
-    await rewindLastTurn();
+    // Not undone: sending now would stack the edit on top of the old turn.
+    if ((await rewindLastTurn()) === null) return;
     await send(trimmed);
   }
 
