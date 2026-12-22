@@ -38,7 +38,7 @@ type Props = {
   world: DmWorld | null;
   usage: UsageSummary | null;
   onSelect: (id: string) => void;
-  onNew: (payload?: NewAdventurePayload) => Promise<void>;
+  onNew: (payload?: NewAdventurePayload) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;
   onClose: () => void;
   onCharacterUpdate: (next: DmCharacter) => void;
@@ -126,8 +126,9 @@ export function Sidebar({
           open={newOpen}
           onClose={() => setNewOpen(false)}
           onCreate={async (payload) => {
-            await onNew(payload);
-            setNewOpen(false);
+            const created = await onNew(payload);
+            if (created) setNewOpen(false);
+            return created;
           }}
         />
 
