@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
+import { lastTurn } from "@/lib/turn-text";
 
 export const runtime = "nodejs";
+
+// The action the player sees as the last turn; older tabs send no body.
+const Body = z.object({ expected: z.string().optional() });
 
 /**
  * Rewind the last turn: delete the most recent user + assistant pair.
@@ -16,18 +20,21 @@ export const runtime = "nodejs";
  * machine. The narration rewinds; the consequences linger.
  */
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success)
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const parsed = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success)
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   const userId = await getUserId();
 
   const admin = db();
   const { data: own } = await admin
     .from("dm_campaigns")
-    .select("id")
+    .select("id, summary_through_message_id")
     .eq("id", id)
     .eq("user_id", userId)
     .single();
@@ -45,45 +52,31 @@ export async function POST(
     console.error("Rewind failed.", error.message);
     return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
   }
-  const rows = (recent ?? []) as { id: number; role: string; content: string }[];
-  if (rows.length === 0)
-    return NextResponse.json({ deleted: [], lastUserAction: null });
-
-  // Walk from the top: collect trailing assistant rows (one tool turn can
-  // leave multiple), then the user that prompted them.
-  const toDelete: number[] = [];
-  let lastUserAction: string | null = null;
-  for (const r of rows) {
-    if (r.role === "assistant" && lastUserAction === null) {
-      toDelete.push(r.id);
-      continue;
-    }
-    if (r.role === "user") {
-      toDelete.push(r.id);
-      lastUserAction = r.content;
-      break;
-    }
-  }
-
-  // Nothing to rewind (only the opening narration exists, no user turn yet).
-  if (lastUserAction === null) {
-    return NextResponse.json({ deleted: [], lastUserAction: null });
-  }
+  // Nothing to rewind (only the opening narration exists), or the turn on the
+  // player's screen was never saved.
+  const turn = lastTurn(recent ?? [], parsed.data.expected);
+  if (!turn) return NextResponse.json({ deleted: [], lastUserAction: null });
 
   // A failed delete must not report success: the client would replay the
   // action on top of the turn that is still there.
   const { error: delErr } = await admin
     .from("dm_messages")
     .delete()
-    .in("id", toDelete);
+    .in("id", turn.ids);
   if (delErr) {
     console.error("Rewind failed.", delErr.message);
     return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
   }
+  // Undoing past the recap: it still tells the undone turns, so drop it. The next
+  // turn sends or re-summarizes the full history, like a fork before the recap.
+  const inRecap = turn.ids.some((t) => t <= (own.summary_through_message_id ?? 0));
   await admin
     .from("dm_campaigns")
-    .update({ updated_at: new Date().toISOString() })
+    .update({
+      updated_at: new Date().toISOString(),
+      ...(inRecap ? { summary: null, summary_through_message_id: null } : {}),
+    })
     .eq("id", id);
 
-  return NextResponse.json({ deleted: toDelete, lastUserAction });
+  return NextResponse.json({ deleted: turn.ids, lastUserAction: turn.action });
 }

@@ -18,6 +18,7 @@ import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
 import { generateScene } from "@/lib/imagegen";
 import { sseStream } from "@/lib/sse";
+import { nextParagraph } from "@/lib/turn-text";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -202,8 +203,9 @@ export async function POST(req: Request) {
 
         for (const block of resp.content) {
           if (block.type === "text" && block.text) {
-            send({ type: "token", text: block.text });
-            accumulatedText += block.text;
+            const text = nextParagraph(accumulatedText, block.text);
+            send({ type: "token", text });
+            accumulatedText += text;
           }
         }
 
