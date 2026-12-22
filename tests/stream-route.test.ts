@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "stub";
+process.env.ANTHROPIC_API_KEY = "stub";
+process.env.DEFAULT_USER_ID = "22222222-2222-4222-8222-222222222222";
+delete process.env.TOGETHER_API_KEY;
+
+const sse = (events: { type: string }[]) =>
+  new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+const scene = { location: "Keep", mood: "tense", image_prompt: "a keep" };
+const sceneCall = [
+  { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+  { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "set_scene", input: {} } },
+  { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(scene) } },
+  { type: "content_block_stop", index: 0 },
+  { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 1 } },
+  { type: "message_stop" },
+];
+
+test("a picture still being drawn when the DM call fails reaches the player", async (t) => {
+  // after() throws outside a live request.
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  let claudeCalls = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages")) {
+      if (++claudeCalls === 1) return sse(sceneCall);
+      return Response.json({ type: "error", error: { type: "invalid_request_error", message: "nope" } }, { status: 400 });
+    }
+    // The picture is slower than the failing call.
+    if (url.includes("/storage/")) {
+      await new Promise((r) => setTimeout(r, 100));
+      return Response.json([]);
+    }
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 1 }) : []);
+  });
+
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  const events = (await res.text())
+    .split("\n\n")
+    .filter(Boolean)
+    .map((e) => JSON.parse(e.slice("data: ".length)));
+  assert.equal(claudeCalls, 2);
+  assert.deepEqual(
+    events.filter((e) => e.type !== "title").map((e) => e.event?.kind ?? e.type),
+    ["set_scene", "error"],
+  );
+});
