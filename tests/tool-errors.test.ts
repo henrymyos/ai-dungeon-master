@@ -26,6 +26,13 @@ for (const tool of ["add_item", "remove_item"]) {
   });
 }
 
+test("removing an item the player doesn't hold tells the DM what they do hold", async (t) => {
+  const pack = () => Response.json({ inventory: [{ item: "Pine torch", quantity: 2 }] });
+  const { methods, result } = await run(t, "remove_item", { item: "Torch" }, pack);
+  assert.match((result as Error).message, /no "Torch".*Pine torch/);
+  assert.ok(!methods.includes("PATCH"), methods.join());
+});
+
 test("a failed write is an error, not a reported success", async (t) => {
   const { result } = await run(t, "update_hp", { delta: -3, reason: "slash" }, (m) =>
     m === "GET" ? Response.json({ hp: 10, max_hp: 10 }) : failed(),

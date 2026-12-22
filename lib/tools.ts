@@ -309,12 +309,15 @@ export async function executeTool(
       const idx = inv.findIndex(
         (i) => i.item.toLowerCase() === item.toLowerCase(),
       );
+      // Reported as done, a near-miss name ("Torch" for "Pine torch") left the item in the pack for good.
+      if (idx < 0)
+        throw new Error(
+          `The player has no "${item}". Inventory: ${inv.map((i) => i.item).join(", ") || "empty"}.`,
+        );
       let remaining = 0;
-      if (idx >= 0) {
-        inv[idx].quantity -= quantity;
-        if (inv[idx].quantity <= 0) inv.splice(idx, 1);
-        else remaining = inv[idx].quantity;
-      }
+      inv[idx].quantity -= quantity;
+      if (inv[idx].quantity <= 0) inv.splice(idx, 1);
+      else remaining = inv[idx].quantity;
       await admin
         .from("dm_characters")
         .update({ inventory: inv, updated_at: new Date().toISOString() })
