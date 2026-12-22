@@ -18,7 +18,7 @@ import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
 import { generateScene } from "@/lib/imagegen";
 import { sseStream } from "@/lib/sse";
-import { nextParagraph } from "@/lib/turn-text";
+import { streamText } from "@/lib/turn-text";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -192,9 +192,22 @@ export async function POST(req: Request) {
 
       let accumulatedText = "";
       let lastScene: SceneEvent | null = null;
+      // Scenes are drawn while the DM keeps writing: it calls set_scene first,
+      // so waiting for the picture held up every word of the turn.
+      let scenes = Promise.resolve();
+      const drawScene = (scene: SceneEvent) => {
+        const image = generateScene(scene.image_prompt, campaignId);
+        // Chained, so two scenes in one turn still arrive in order.
+        scenes = Promise.all([image, scenes])
+          .then(([image_url]) => {
+            lastScene = { ...scene, image_url };
+            send({ type: "tool", event: lastScene });
+          })
+          .catch((e) => console.warn("scene failed", e));
+      };
       const maxIterations = 6;
       for (let i = 0; i < maxIterations; i++) {
-        const resp = await client.messages.create({
+        const stream = client.messages.stream({
           model: DM_MODEL,
           max_tokens: 700,
           // Tools + static prompt (~3.5K tokens) sit under Haiku 4.5's 4096-token
@@ -207,6 +220,10 @@ export async function POST(req: Request) {
           ...(i === maxIterations - 1 ? { tool_choice: { type: "none" as const } } : {}),
           messages,
         });
+        accumulatedText = await streamText(stream, accumulatedText, (text) =>
+          send({ type: "token", text }),
+        );
+        const resp = await stream.finalMessage();
 
         totals.input_tokens += resp.usage.input_tokens ?? 0;
         totals.output_tokens += resp.usage.output_tokens ?? 0;
@@ -214,14 +231,6 @@ export async function POST(req: Request) {
           resp.usage.cache_read_input_tokens ?? 0;
         totals.cache_creation_tokens +=
           resp.usage.cache_creation_input_tokens ?? 0;
-
-        for (const block of resp.content) {
-          if (block.type === "text" && block.text) {
-            const text = nextParagraph(accumulatedText, block.text);
-            send({ type: "token", text });
-            accumulatedText += text;
-          }
-        }
 
         if (resp.stop_reason !== "tool_use") break;
 
@@ -237,12 +246,13 @@ export async function POST(req: Request) {
               block.input,
               campaignId,
             );
-            if (event.kind === "set_scene") lastScene = event;
-            send({ type: "tool", event });
+            if (event.kind === "set_scene") drawScene(event);
+            else send({ type: "tool", event });
             toolResultContent.push({
               type: "tool_result",
               tool_use_id: block.id,
-              content: JSON.stringify(event),
+              // A picture's address means nothing to the DM.
+              content: JSON.stringify({ ...event, image_url: undefined }),
             });
           } catch (e) {
             toolResultContent.push({
@@ -258,6 +268,8 @@ export async function POST(req: Request) {
         messages.push({ role: "assistant", content: resp.content });
         messages.push({ role: "user", content: toolResultContent });
       }
+
+      await scenes;
 
       // Fallback: if the DM didn't explicitly call set_scene this turn,
       // synthesize one from the narration so the player always gets a

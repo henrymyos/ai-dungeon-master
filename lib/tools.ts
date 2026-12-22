@@ -6,7 +6,6 @@ import {
   type QuestStatus,
   type StatusKind,
 } from "@/lib/db";
-import { generateScene } from "@/lib/imagegen";
 import { refreshPortraitInBackground } from "@/lib/portrait";
 
 /** Result of a single tool invocation. The shape is what we send back to
@@ -288,16 +287,13 @@ export async function executeTool(
       ];
       const safeMood: SceneMood = validMoods.includes(mood) ? mood : "calm";
       const prompt = String(args.image_prompt ?? "").trim();
-      // Generate via Together AI FLUX-schnell (~1–3s) and cache the
-      // result in Supabase Storage. Falls back to Pollinations if no key
-      // is set or the API fails.
-      const image_url = await generateScene(prompt, campaignId);
       return {
         kind: "set_scene",
         location,
         mood: safeMood,
         image_prompt: prompt,
-        image_url,
+        // The stream route draws it while the DM keeps writing.
+        image_url: "",
       };
     }
     case "remove_item": {
