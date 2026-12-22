@@ -102,3 +102,15 @@ test("worldStateForPrompt caps NPCs and locations at 12", () => {
   assert.match(out, /- N11 \(neutral, relationship 0\): d/);
   assert.doesNotMatch(out, /- N12 /);
 });
+
+test("worldStateForPrompt gives the DM its own notes on people and places", () => {
+  const npc = { name: "Mara", attitude: "friendly", relationship: 10, description: "innkeeper" };
+  const place = { name: "Old Mill", description: "a ruin" };
+  const world = (notes: string | null) =>
+    worldStateForPrompt({ ...base, npcs: [{ ...npc, notes }], locations: [{ ...place, notes }] } as unknown as DmWorld);
+  const out = world("Spies for the baron. ");
+  assert.match(out, /- Mara .*: innkeeper \[DM notes: Spies for the baron\.\]/);
+  assert.match(out, /- Old Mill: a ruin \[DM notes: Spies for the baron\.\]/);
+  assert.match(out, /yours alone/);
+  for (const empty of [null, " "]) assert.doesNotMatch(world(empty), /DM notes/);
+});

@@ -72,3 +72,15 @@ test("a failed history read is an error, not an empty story", async (t) => {
   t.mock.method(globalThis, "fetch", async () => failed());
   await assert.rejects(loadDmContext("11111111-1111-4111-8111-111111111111", { summary: "Before…", cursor: 3 }));
 });
+
+for (const tool of ["damage_enemy", "defeat_enemy"]) {
+  test(`${tool}: a wrong name is an error listing the enemies still standing`, async (t) => {
+    // One reply serves both reads: the encounter row ({ id }) and the enemies.
+    let reads = 0;
+    const rows = () =>
+      Response.json(reads++ ? [{ id: 2, name: "Grey Wolf", hp: 4, max_hp: 9, is_active: true }, { id: 3, name: "Bandit", hp: 0, max_hp: 9, is_active: false }] : [{ id: 1 }]);
+    const { methods, result } = await run(t, tool, { name: "Bandit", amount: 3 }, rows);
+    assert.match((result as Error).message, /"Bandit".*Existing: Grey Wolf\./);
+    assert.ok(!methods.includes("PATCH"), methods.join());
+  });
+}
