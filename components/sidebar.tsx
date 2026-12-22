@@ -203,28 +203,31 @@ function CampaignItem({
   const ago = formatRelative(updated);
   return (
     <div
-      className={`group relative flex items-center gap-2 rounded-md px-3 py-2 cursor-pointer transition-colors
+      className={`group relative flex items-center gap-2 rounded-md px-3 py-2 transition-colors
                   ${
                     active
                       ? "bg-[var(--accent)]/12 ring-1 ring-inset ring-[var(--accent)]/30"
                       : "hover:bg-[#1a1410]/80"
                   }`}
-      onClick={onClick}
     >
       {active && (
         <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--accent)]" />
       )}
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium truncate">{campaign.title}</p>
-        <p className="text-xs text-[var(--muted)] truncate">{ago}</p>
-      </div>
+      {/* after:inset-0 stretches the button over the row, so the whole row stays clickable. */}
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete();
-        }}
-        className="opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--muted)] hover:text-red-400 transition-opacity flex items-center justify-center w-(--tap) h-(--tap) -my-1 -mr-2 shrink-0"
-        aria-label="Abandon adventure"
+        type="button"
+        onClick={onClick}
+        aria-current={active ? "true" : undefined}
+        className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-md"
+      >
+        <span className="block text-sm font-medium truncate">{campaign.title}</span>
+        <span className="block text-xs text-[var(--muted)] truncate">{ago}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        className="relative opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--muted)] hover:text-red-400 transition-opacity flex items-center justify-center w-(--tap) h-(--tap) -my-1 -mr-2 shrink-0"
+        aria-label={`Abandon ${campaign.title}`}
       >
         <TrashIcon className="w-3.5 h-3.5" />
       </button>
