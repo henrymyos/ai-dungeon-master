@@ -82,16 +82,6 @@ function PageInner() {
     return campaigns;
   }, []);
 
-  const fetchCharacter = useCallback(
-    async (campaignId: string) => setCharacter(await loadCharacter(campaignId)),
-    [],
-  );
-
-  const fetchWorld = useCallback(
-    async (campaignId: string) => setWorld(await loadWorld(campaignId)),
-    [],
-  );
-
   const refreshUsage = useCallback(async () => {
     const res = await fetch("/api/usage", { cache: "no-store" });
     if (!res.ok) return;
@@ -123,7 +113,9 @@ function PageInner() {
     }
   }
 
+  const shownRef = useRef(activeId);
   useEffect(() => {
+    shownRef.current = activeId;
     if (!activeId) return;
     // A slow reply for the adventure just left must not replace this one's sheet.
     let cancelled = false;
@@ -415,10 +407,16 @@ function PageInner() {
         onToolEvent={onToolEvent}
         onStreamEnd={async () => {
           if (activeId) {
-            await Promise.all([
-              fetchCharacter(activeId),
-              fetchWorld(activeId),
+            // A failed refresh keeps the sheet the turn's events already updated.
+            const [c, w] = await Promise.all([
+              loadCharacter(activeId).catch(() => null),
+              loadWorld(activeId).catch(() => null),
             ]);
+            // By now the player may be in another adventure.
+            if (shownRef.current === activeId) {
+              if (c) setCharacter(c);
+              if (w) setWorld(w);
+            }
           }
           await refreshUsage();
         }}

@@ -213,10 +213,27 @@ export function DmChat({
     };
   }, [campaignId, toast]);
 
+  // Follow the reply as it's written, unless the player scrolled up to read.
+  const followRef = useRef(true);
+  const lastTopRef = useRef(0);
+  function onScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    // Our own scrolls only go down, or stay at the end when the content shrinks.
+    if (gap > 2 && el.scrollTop < lastTopRef.current) followRef.current = false;
+    else if (gap < 40) followRef.current = true;
+    lastTopRef.current = el.scrollTop;
+  }
   useEffect(() => {
+    // Not when the reply ends: that would pull a reader back down.
+    if (busy || loading) followRef.current = true;
+  }, [busy, loading]);
+  useEffect(() => {
+    if (!followRef.current) return;
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+      // An animation restarted by every word would override the player's own scroll.
+      behavior: busy ? "instant" : "smooth",
     });
   }, [messages, busy, loading]);
 
@@ -619,7 +636,7 @@ export function DmChat({
         />
       )}
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 md:px-6 py-6">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-4 md:px-6 py-6">
         {!campaignId ? (
           <EmptyState />
         ) : loading ? (
