@@ -33,6 +33,21 @@ test("removing an item the player doesn't hold tells the DM what they do hold", 
   assert.ok(!methods.includes("PATCH"), methods.join());
 });
 
+for (const [tool, method] of [["update_quest_status", "PATCH"], ["clear_status_effect", "DELETE"]]) {
+  // One reply serves both reads: the character row ({ id }) and the list of names.
+  const rows = (m: string) => Response.json(m === "GET" ? [{ id: 1, name: "Find the Lost Sword" }] : []);
+  test(`${tool}: a near-miss name is an error listing the real ones`, async (t) => {
+    const { methods, result } = await run(t, tool, { name: "Lost Sword", status: "completed" }, rows);
+    assert.match((result as Error).message, /no .*"Lost Sword".*Find the Lost Sword/);
+    assert.ok(!methods.includes(method), methods.join());
+  });
+  test(`${tool}: the right name, in any case, still works`, async (t) => {
+    // The result isn't checked: clearing a status then redraws the portrait, which needs a live request.
+    const { methods } = await run(t, tool, { name: "find the lost sword", status: "completed" }, rows);
+    assert.ok(methods.includes(method), methods.join());
+  });
+}
+
 test("a failed write is an error, not a reported success", async (t) => {
   const { result } = await run(t, "update_hp", { delta: -3, reason: "slash" }, (m) =>
     m === "GET" ? Response.json({ hp: 10, max_hp: 10 }) : failed(),
