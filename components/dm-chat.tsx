@@ -141,6 +141,7 @@ export function DmChat({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const toast = useToast();
 
@@ -238,6 +239,8 @@ export function DmChat({
       { id: dmId, kind: "msg", role: "assistant", content: "" },
     ]);
     if (forcedAction === undefined) setInput("");
+    // On a phone the open keyboard would cover the reply.
+    if (matchMedia("(pointer: coarse)").matches) composerRef.current?.blur();
     setBusy(true);
     let started = false;
     let flush = () => {};
@@ -686,7 +689,7 @@ export function DmChat({
                        focus-within:border-[var(--accent)]/50 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]
                        transition-all px-3 py-1"
           >
-            <textarea aria-label="What do you do?"
+            <textarea aria-label="What do you do?" ref={composerRef}
               rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -697,9 +700,10 @@ export function DmChat({
                 }
               }}
               placeholder="What do you do?"
-              disabled={busy}
-              className="flex-1 resize-none bg-transparent outline-none text-base py-2.5
-                         placeholder:text-zinc-400 disabled:opacity-50"
+              // Not disabled: that drops the focus, so every turn needed a click before typing.
+              readOnly={busy}
+              className="flex-1 resize-none field-sizing-content max-h-40 bg-transparent outline-none text-base py-2.5
+                         placeholder:text-zinc-400 read-only:opacity-50"
             />
             {busy ? (
               <button
