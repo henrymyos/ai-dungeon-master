@@ -244,6 +244,10 @@ export function DmChat({
     setBusy(true);
     let started = false;
     let flush = () => {};
+    const handBack = () => {
+      setMessages((m) => m.filter((x) => x.id !== userId));
+      setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
+    };
 
     try {
       const ctrl = new AbortController();
@@ -256,9 +260,7 @@ export function DmChat({
       });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
-        // Refused (e.g. the hourly limit), so not saved: hand the text back.
-        setMessages((m) => m.filter((x) => x.id !== userId));
-        setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
+        handBack(); // Refused (e.g. the hourly limit), so not saved.
         throw new Error(body.error ?? `DM call failed (${res.status})`);
       }
 
@@ -419,6 +421,10 @@ export function DmChat({
       if (started && e instanceof TypeError) {
         // The connection dropped mid-reply; the server finishes and saves the turn.
         toast.error("Connection lost. Reload in a moment to see the DM's reply.");
+      } else if (e instanceof TypeError) {
+        // Never got an answer (offline). Left in the story it couldn't be retried: it isn't saved.
+        handBack();
+        toast.error("Couldn't reach the DM. Your action is back in the box.");
       } else if (e instanceof Error && e.name !== "AbortError") {
         toast.error(e.message);
       }
