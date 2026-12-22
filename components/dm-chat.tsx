@@ -332,19 +332,17 @@ export function DmChat({
             flush();
             const toolEvt = parsed.event;
             const isScene = toolEvt.kind === "set_scene";
-            const nextDmId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const dmIdNow = currentDmId;
+            // A picture lands whenever it's drawn, often mid-sentence, so it goes
+            // above the text being written instead of splitting it.
+            const nextDmId = isScene
+              ? dmIdNow
+              : `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             setMessages((m) => {
               const out = [...m];
-              const lastIdx = out.findIndex((x) => x.id === currentDmId);
-              if (
-                lastIdx >= 0 &&
-                out[lastIdx].kind === "msg" &&
-                out[lastIdx].content.length === 0
-              ) {
-                out.splice(lastIdx, 1);
-              }
+              const lastIdx = out.findIndex((x) => x.id === dmIdNow);
               if (isScene) {
-                out.push({
+                out.splice(lastIdx < 0 ? out.length : lastIdx, 0, {
                   id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                   kind: "scene",
                   scene: {
@@ -354,13 +352,20 @@ export function DmChat({
                     image_url: toolEvt.image_url,
                   },
                 });
-              } else {
-                out.push({
-                  id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                  kind: "tool",
-                  event: toolEvt,
-                });
+                return out;
               }
+              if (
+                lastIdx >= 0 &&
+                out[lastIdx].kind === "msg" &&
+                out[lastIdx].content.length === 0
+              ) {
+                out.splice(lastIdx, 1);
+              }
+              out.push({
+                id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                kind: "tool",
+                event: toolEvt,
+              });
               out.push({
                 id: nextDmId,
                 kind: "msg",

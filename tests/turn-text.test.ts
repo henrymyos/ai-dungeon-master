@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastTurn, nextParagraph } from "../lib/turn-text";
+import { lastTurn, nextParagraph, streamText } from "../lib/turn-text";
 
 const rows = [
   { id: 5, role: "assistant", content: "It opens." },
@@ -31,4 +31,17 @@ test("narration around a tool call keeps its paragraph break", () => {
   assert.equal(nextParagraph("You swing.", "The goblin reels."), "\n\nThe goblin reels.");
   assert.equal(nextParagraph("You swing.\n\n", "The goblin reels."), "The goblin reels.");
   assert.equal(nextParagraph("You swing.", "\nThe goblin reels."), "\nThe goblin reels.");
+});
+
+test("streamText passes text on as it is written, with one break per block", async () => {
+  async function* events() {
+    yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } };
+    for (const text of ["The gob", "lin", " reels."])
+      yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } };
+    yield { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{}" } };
+  }
+  const sent: string[] = [];
+  const all = await streamText(events() as never, "You swing.", (t) => sent.push(t));
+  assert.deepEqual(sent, ["\n\nThe gob", "lin", " reels."]);
+  assert.equal(all, "You swing.\n\nThe goblin reels.");
 });

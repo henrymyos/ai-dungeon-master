@@ -1,3 +1,5 @@
+import type Anthropic from "@anthropic-ai/sdk";
+
 type Row = { id: number; role: string; content: string };
 
 /**
@@ -21,4 +23,23 @@ export function lastTurn(
  *  DM narrates before and after a tool call without whitespace in between. */
 export function nextParagraph(prev: string, next: string): string {
   return prev && !/\s$/.test(prev) && !/^\s/.test(next) ? `\n\n${next}` : next;
+}
+
+/** Hands each piece of narration to `onText` as Claude writes it, with the
+ *  paragraph break decided once per text block. Returns `soFar` plus the new text. */
+export async function streamText(
+  events: AsyncIterable<Anthropic.MessageStreamEvent>,
+  soFar: string,
+  onText: (text: string) => void,
+): Promise<string> {
+  let blockStart = true;
+  for await (const e of events) {
+    if (e.type === "content_block_start") blockStart = true;
+    if (e.type !== "content_block_delta" || e.delta.type !== "text_delta" || !e.delta.text) continue;
+    const text = blockStart ? nextParagraph(soFar, e.delta.text) : e.delta.text;
+    blockStart = false;
+    soFar += text;
+    onText(text);
+  }
+  return soFar;
 }
