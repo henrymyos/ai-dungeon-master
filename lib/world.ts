@@ -157,6 +157,11 @@ export function describeTimeOfDay(minutes: number): string {
   return "late night";
 }
 
+/** What the DM wrote down about someone or somewhere. Without it, a secret it
+ *  planned was gone as soon as the turn left the recent messages. */
+const dmNotes = (notes: string | null) =>
+  notes?.trim() ? ` [DM notes: ${notes.trim()}]` : "";
+
 export function worldStateForPrompt(world: DmWorld): string {
   const lines: string[] = ["## Current world state"];
   lines.push(
@@ -210,21 +215,30 @@ export function worldStateForPrompt(world: DmWorld): string {
     }
   }
 
-  if (world.npcs.length > 0) {
+  const people = world.npcs.slice(0, 12);
+  const places = world.locations.slice(0, 12);
+  if ([...people, ...places].some((x) => dmNotes(x.notes))) {
+    lines.push("");
+    lines.push(
+      "[DM notes] below are yours alone: act on them, and reveal one only when the player uncovers it.",
+    );
+  }
+
+  if (people.length > 0) {
     lines.push("");
     lines.push("Known NPCs (refer to them by name when they reappear):");
-    for (const n of world.npcs.slice(0, 12)) {
+    for (const n of people) {
       lines.push(
-        `- ${n.name} (${n.attitude}, relationship ${n.relationship}): ${n.description}`,
+        `- ${n.name} (${n.attitude}, relationship ${n.relationship}): ${n.description}${dmNotes(n.notes)}`,
       );
     }
   }
 
-  if (world.locations.length > 0) {
+  if (places.length > 0) {
     lines.push("");
     lines.push("Known locations:");
-    for (const l of world.locations.slice(0, 12)) {
-      lines.push(`- ${l.name}: ${l.description}`);
+    for (const l of places) {
+      lines.push(`- ${l.name}: ${l.description}${dmNotes(l.notes)}`);
     }
   }
 

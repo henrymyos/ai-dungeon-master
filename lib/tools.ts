@@ -677,7 +677,8 @@ export async function executeTool(
         .eq("encounter_id", enc.id)
         .throwOnError();
       const enemy = pickEnemy(enemies, targetName);
-      if (!enemy) throw new Error(`Enemy "${targetName}" not found`);
+      if (!enemy)
+        throw notFound("enemy still standing called", targetName, enemies?.filter((e) => e.is_active) ?? null);
 
       const nextHp = Math.max(0, enemy.hp - amount);
       const defeated = nextHp === 0;
@@ -720,7 +721,8 @@ export async function executeTool(
         .eq("encounter_id", enc.id)
         .throwOnError();
       const enemy = pickEnemy(enemies, targetName);
-      if (!enemy) throw new Error(`Enemy "${targetName}" not found`);
+      if (!enemy)
+        throw notFound("enemy still standing called", targetName, enemies?.filter((e) => e.is_active) ?? null);
       await admin
         .from("dm_enemies")
         .update({ is_active: false, hp: 0 })
