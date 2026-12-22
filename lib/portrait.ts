@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { db, type DmCharacter, type DmStatus, type InventoryItem } from "@/lib/db";
 import { hash, storeImage, togetherImage } from "@/lib/together-image";
 
@@ -138,9 +139,12 @@ export async function refreshPortraitIfStale(
 }
 
 /** Fire-and-forget wrapper: never awaited from request paths, so the
- *  stream isn't blocked on FLUX. Errors are swallowed. */
+ *  stream isn't blocked on FLUX. Errors are swallowed. after() keeps the
+ *  function alive until the portrait is saved; without it the host may freeze
+ *  the instance as soon as the response ends. */
 export function refreshPortraitInBackground(campaignId: string): void {
-  runCoalesced(campaignId, () => refreshPortraitIfStale(campaignId));
+  const run = runCoalesced(campaignId, () => refreshPortraitIfStale(campaignId));
+  if (run) after(run);
 }
 
 // shortcut: per server instance only; a cross-instance lock would need a db row.
@@ -150,16 +154,17 @@ const running = new Map<string, { again: boolean }>();
  *  every 3 s until a portrait exists, and each poll used to start another
  *  paid FLUX call. A request that arrives mid-run queues one rerun, so a
  *  gear change during generation still gets picked up (the rerun is a
- *  cheap no-op when the signature hasn't changed). */
-export function runCoalesced(key: string, job: () => Promise<unknown>): void {
+ *  cheap no-op when the signature hasn't changed). Returns the new run, or
+ *  null when it joined one already going. */
+export function runCoalesced(key: string, job: () => Promise<unknown>): Promise<void> | null {
   const state = running.get(key);
   if (state) {
     state.again = true;
-    return;
+    return null;
   }
   const me = { again: false };
   running.set(key, me);
-  void (async () => {
+  return (async () => {
     do {
       me.again = false;
       await job().catch((e) => console.warn("portrait bg refresh failed", e));

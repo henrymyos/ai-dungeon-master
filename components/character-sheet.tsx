@@ -218,10 +218,11 @@ function ClassPickerModal({
   const [saveError, setSaveError] = useState<string | null>(null);
   const mounted = useIsClient();
 
-  // Reset the form when the modal opens or the character changes (adjusting state during render, per React docs).
-  const [prev, setPrev] = useState({ open, current });
-  if (prev.open !== open || prev.current !== current) {
-    setPrev({ open, current });
+  // Reset the form when the modal opens or another character loads (adjusting state during render, per React docs).
+  // Not on every new `current` object: polls and turns replace it, which wiped a half-typed name.
+  const [prev, setPrev] = useState({ open, id: current.id });
+  if (prev.open !== open || prev.id !== current.id) {
+    setPrev({ open, id: current.id });
     if (open) {
       setName(current.name);
       setCls(current.class);

@@ -40,6 +40,15 @@ type LiveBed = {
   cleanup: () => void;
 };
 
+/** Fade from the level playing now. A bare ramp starts at the previous ramp's
+ *  end time, so minutes later it is nearly over and the sound cuts instead. */
+export function fadeTo(param: AudioParam, value: number, now: number, seconds: number) {
+  const from = param.value;
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(from, now);
+  param.linearRampToValueAtTime(value, now + seconds);
+}
+
 class AmbientEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -154,9 +163,7 @@ class AmbientEngine {
     window.localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
     this.muted = !on;
     if (this.master && this.ctx) {
-      const now = this.ctx.currentTime;
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.linearRampToValueAtTime(on ? MASTER_GAIN : 0, now + 0.4);
+      fadeTo(this.master.gain, on ? MASTER_GAIN : 0, this.ctx.currentTime, 0.4);
     }
   }
 
@@ -180,20 +187,22 @@ class AmbientEngine {
 
     if (this.current) {
       const old = this.current;
-      old.gain.gain.cancelScheduledValues(now);
-      old.gain.gain.linearRampToValueAtTime(0, now + 2.5);
+      fadeTo(old.gain.gain, 0, now, 2.5);
       setTimeout(() => old.cleanup(), 2700);
     }
     this.current = next;
   }
 
   stop() {
-    if (!this.ctx || !this.current) return;
+    const ctx = this.ctx;
+    if (!ctx || !this.current) return;
     const old = this.current;
-    const now = this.ctx.currentTime;
-    old.gain.gain.cancelScheduledValues(now);
-    old.gain.gain.linearRampToValueAtTime(0, now + 0.5);
-    setTimeout(() => old.cleanup(), 700);
+    fadeTo(old.gain.gain, 0, ctx.currentTime, 0.5);
+    setTimeout(() => {
+      old.cleanup();
+      // Nothing playing: let the phone's audio hardware sleep. setMood resumes it.
+      if (!this.current) void ctx.suspend();
+    }, 700);
     this.current = null;
   }
 }
