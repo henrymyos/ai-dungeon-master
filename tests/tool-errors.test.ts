@@ -84,3 +84,9 @@ for (const tool of ["damage_enemy", "defeat_enemy"]) {
     assert.ok(!methods.includes("PATCH"), methods.join());
   });
 }
+
+test("advance_arc before the arc is written doesn't use up its first beat", async (t) => {
+  const { methods, result } = await run(t, "advance_arc", {}, () => Response.json({ current_beat: 0, story_arc: null }));
+  assert.match((result as Error).message, /no story arc yet/);
+  assert.ok(!methods.includes("PATCH"), methods.join());
+});

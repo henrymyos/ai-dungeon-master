@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   CLASS_PRESETS,
@@ -84,10 +84,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Couldn't start the adventure." }, { status: 500 });
   }
 
-  // Arc + opening message + character all in parallel.
-  const arcPromise = generateStoryArc(
-    scenario ? `${scenario}\n\nOpening:\n${opening}` : opening,
-  ).catch(() => null);
+  // Opening message + character in parallel.
   const setup = await Promise.all([
     admin.from("dm_messages").insert({
       campaign_id: campaign.id,
@@ -114,14 +111,15 @@ export async function POST(req: Request) {
     console.error("Couldn't start the adventure.", setupErr.message);
     return NextResponse.json({ error: "Couldn't start the adventure." }, { status: 500 });
   }
-  const arc = await arcPromise;
-  if (arc) {
-    await admin
-      .from("dm_campaigns")
-      .update({ story_arc: arc })
-      .eq("id", campaign.id);
-  }
-
+  // The arc is hidden and takes seconds to write, so the player starts without it;
+  // the DM steers by it from the next turn on.
+  after(
+    generateStoryArc(scenario ? `${scenario}\n\nOpening:\n${opening}` : opening)
+      .then((arc) =>
+        arc ? admin.from("dm_campaigns").update({ story_arc: arc }).eq("id", campaign.id) : null,
+      )
+      .catch((e) => console.warn("story arc failed", e)),
+  );
   refreshPortraitInBackground(campaign.id);
 
   return NextResponse.json({ campaign: campaign as CampaignListItem });
