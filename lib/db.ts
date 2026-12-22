@@ -253,6 +253,15 @@ export const CLASS_PRESETS: Record<
   },
 };
 
+/** The starting kit when a save really changes the class, else nothing: the
+ *  sheet form sends the class with every save, so a rename must not wipe HP,
+ *  inventory and skills. */
+export function kitForClassChange(current: string, next: ClassKey): Partial<DmCharacter> {
+  if (next === current) return {};
+  const { hp, attributes, inventory, skills } = CLASS_PRESETS[next];
+  return { class: next, hp, max_hp: hp, attributes, inventory, skills };
+}
+
 export function db() {
   return createAdminClient();
 }

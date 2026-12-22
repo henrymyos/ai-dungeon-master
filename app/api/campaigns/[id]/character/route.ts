@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  CLASS_PRESETS,
   db,
-  type ClassKey,
+  kitForClassChange,
   type DmCharacter,
 } from "@/lib/db";
 import { getUserId } from "@/lib/user";
@@ -90,14 +89,16 @@ export async function PATCH(
   };
   if (parsed.data.name) update.name = parsed.data.name;
   if (parsed.data.class) {
-    const cls = parsed.data.class as ClassKey;
-    const preset = CLASS_PRESETS[cls];
-    update.class = cls;
-    update.hp = preset.hp;
-    update.max_hp = preset.hp;
-    update.attributes = preset.attributes;
-    update.inventory = preset.inventory;
-    update.skills = preset.skills;
+    const { data: current, error: readErr } = await db()
+      .from("dm_characters")
+      .select("class")
+      .eq("campaign_id", id)
+      .single();
+    if (readErr) {
+      console.error("Couldn't read the character.", readErr.message);
+      return NextResponse.json({ error: "Couldn't save the character." }, { status: 500 });
+    }
+    Object.assign(update, kitForClassChange(current.class, parsed.data.class));
   }
   if (parsed.data.backstory !== undefined) {
     update.backstory = parsed.data.backstory.trim() || null;

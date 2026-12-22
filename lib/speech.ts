@@ -48,7 +48,7 @@ export function setTtsEnabled(on: boolean) {
   window.localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
 }
 
-function pickVoice(): SpeechSynthesisVoice | null {
+export function pickVoice(): SpeechSynthesisVoice | null {
   let voices = _voices;
   if (voices.length === 0 && isTtsAvailable()) {
     voices = window.speechSynthesis.getVoices();
@@ -59,7 +59,11 @@ function pickVoice(): SpeechSynthesisVoice | null {
   // Filter to local voices — Google's cloud-streamed voices fail
   // silently on too many network/policy conditions.
   const local = voices.filter((v) => v.localService);
-  const pool = local.length > 0 ? local : voices;
+  const usable = local.length > 0 ? local : voices;
+  // English only: macOS ships a "Daniel" and a "Reed" in several languages, and
+  // the name tiers below would read the story with a French or German one.
+  const english = usable.filter((v) => /^en/i.test(v.lang));
+  const pool = english.length > 0 ? english : usable;
 
   // Tiered preference list. The "Enhanced" / "Premium" / "(Neural)"
   // tags are higher-quality voice models — Apple ships them as
@@ -70,8 +74,9 @@ function pickVoice(): SpeechSynthesisVoice | null {
   const tiers: RegExp[] = [
     // Best quality: explicitly enhanced / premium / neural variants.
     /\b(Premium|Enhanced|Neural)\b/i,
-    // Narrator-suited voices, lower-pitched / measured.
-    /Daniel|Arthur|Reed|Oliver|Tom|Albert|Bahh|Bruce|Fred/i,
+    // Narrator-suited voices, lower-pitched / measured. Not Albert, Bahh or Fred:
+    // they are Apple's joke/robot voices, and Albert sorts first on every Mac.
+    /\b(Daniel|Arthur|Reed|Oliver|Tom|Bruce)\b/i,
     // Microsoft Edge premium neural voices (if present).
     /Microsoft (Ryan|Guy|Liam|Arthur|Aaron|Davis|Tony)/i,
     // English locale fallbacks.
@@ -87,8 +92,12 @@ function pickVoice(): SpeechSynthesisVoice | null {
   return pool[0];
 }
 
+// A narration waiting for voices or an engine reset; at most one.
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
 export function cancelSpeech() {
   if (!isTtsAvailable()) return;
+  clearTimeout(waiting);
   window.speechSynthesis.cancel();
 }
 
@@ -176,6 +185,7 @@ export function speak(text: string) {
     return;
   }
 
+  clearTimeout(waiting);
   const synth = window.speechSynthesis;
   log("speak", {
     chars: clean.length,
@@ -192,22 +202,15 @@ export function speak(text: string) {
   if (synth.speaking || synth.pending || synth.paused) {
     synth.cancel();
     log("reset stuck engine — deferring speak 100ms");
-    setTimeout(() => enqueue(clean), 100);
+    waiting = setTimeout(() => enqueue(clean), 100);
     return;
   }
 
   if (_voices.length === 0) {
     log("waiting for voices…");
-    const handler = () => {
-      synth.removeEventListener("voiceschanged", handler);
-      _voices = synth.getVoices();
-      enqueue(clean);
-    };
-    synth.addEventListener("voiceschanged", handler);
-    setTimeout(() => {
-      synth.removeEventListener("voiceschanged", handler);
-      enqueue(clean);
-    }, 250);
+    // pickVoice() re-reads the list, so waiting is all this needs. (Speaking on
+    // voiceschanged too read the narration twice.)
+    waiting = setTimeout(() => enqueue(clean), 250);
     return;
   }
 
