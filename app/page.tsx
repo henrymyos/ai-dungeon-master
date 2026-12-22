@@ -163,8 +163,9 @@ function PageInner() {
     };
   }, [activeId, needsPortrait]);
 
-  async function newCampaign(payload?: NewAdventurePayload) {
-    if (creating) return;
+  /** True once the adventure exists; the form keeps what was typed otherwise. */
+  async function newCampaign(payload?: NewAdventurePayload): Promise<boolean> {
+    if (creating) return false;
     setCreating(true);
     try {
       await initialLoad.current;
@@ -181,8 +182,10 @@ function PageInner() {
       setCampaigns((c) => [campaign, ...c]);
       setActiveId(campaign.id);
       setSidebarOpen(false);
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't start.");
+      return false;
     } finally {
       setCreating(false);
     }
@@ -434,7 +437,7 @@ function LandingPage({
   onCreate,
   creating,
 }: {
-  onCreate: (payload?: NewAdventurePayload) => Promise<void>;
+  onCreate: (payload?: NewAdventurePayload) => Promise<boolean>;
   creating: boolean;
 }) {
   return (

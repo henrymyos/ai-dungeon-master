@@ -30,7 +30,8 @@ export type NewAdventurePayload = {
 };
 
 type Props = {
-  onCreate: (payload: NewAdventurePayload) => Promise<void>;
+  /** Resolves to whether the adventure was created. */
+  onCreate: (payload: NewAdventurePayload) => Promise<boolean>;
   /** Render a stand-alone card instead of a modal (used by the landing page). */
   inline?: boolean;
   /** Modal-mode props */
@@ -71,13 +72,13 @@ export function NewAdventureForm({
     if (submitting) return;
     setSubmitting(true);
     try {
-      await onCreate({
+      const created = await onCreate({
         characterName: name.trim() || undefined,
         characterClass: cls,
         scenario: scenario.trim() || undefined,
         backstory: backstory.trim() || undefined,
       });
-      // Reset on success.
+      if (!created) return; // e.g. the hourly limit: keep the scenario and backstory
       setName("");
       setScenario("");
       setBackstory("");
