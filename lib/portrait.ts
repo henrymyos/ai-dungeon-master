@@ -17,24 +17,9 @@ const CLASS_FRAME: Record<string, string> = {
   Ranger: "a green-cloaked ranger with a longbow slung over one shoulder",
 };
 
-/** A stable signature of everything that would change the portrait. Two
- *  characters with the same signature can share an image. */
-export function portraitSignature(
-  character: Pick<DmCharacter, "name" | "class" | "inventory">,
-  statuses: Pick<DmStatus, "name" | "kind">[],
-): string {
-  const inv = [...character.inventory]
-    .map((i) => i.item.toLowerCase())
-    .sort()
-    .join("|");
-  const st = [...statuses]
-    .map((s) => `${s.kind}:${s.name.toLowerCase()}`)
-    .sort()
-    .join("|");
-  return hash(`${character.class}::${character.name}::${inv}::${st}`);
-}
-
-function buildPrompt(
+/** What the portrait shows. Its hash is the cache key, so only a visible change
+ *  pays for a new image (every new image also draws a new face). */
+export function buildPrompt(
   character: Pick<DmCharacter, "name" | "class" | "inventory">,
   statuses: Pick<DmStatus, "name" | "kind" | "description">[],
 ): string {
@@ -71,10 +56,10 @@ function looksWearableOrCarried(i: InventoryItem): boolean {
 }
 
 /**
- * Regenerate the character's portrait if the signature of their current
- * gear/state has changed. Returns the public URL of the (possibly new)
- * portrait, or null if generation is unavailable. Best-effort — on any
- * failure we leave the existing portrait_url alone.
+ * Regenerate the character's portrait if what it shows has changed. Returns
+ * the public URL of the (possibly new) portrait, or null if generation is
+ * unavailable. Best-effort — on any failure we leave the existing portrait_url
+ * alone.
  */
 export async function refreshPortraitIfStale(
   campaignId: string,
@@ -104,10 +89,10 @@ export async function refreshPortraitIfStale(
     class: ch.class as string,
     inventory: (ch.inventory as InventoryItem[]) ?? [],
   };
-  const sig = portraitSignature(character, statuses);
+  const prompt = buildPrompt(character, statuses);
+  const sig = hash(prompt);
   if (sig === ch.portrait_hash && ch.portrait_url) return ch.portrait_url as string;
 
-  const prompt = buildPrompt(character, statuses);
   const bucket = admin.storage.from("portraits");
   const path = `${campaignId}/${sig}.jpg`;
 
