@@ -31,10 +31,12 @@ export async function GET(
     .from("dm_messages")
     .select("id, campaign_id, role, content, scene, created_at")
     .eq("campaign_id", id)
-    .order("created_at", { ascending: true });
+    // Newest first: the API returns at most 1000 rows, and a very long story
+    // should lose its oldest turns from view, not its latest.
+    .order("id", { ascending: false });
   if (error) {
     console.error("Couldn't load the story.", error.message);
     return NextResponse.json({ error: "Couldn't load the story." }, { status: 500 });
   }
-  return NextResponse.json({ messages: (data ?? []) as DmMessageRow[] });
+  return NextResponse.json({ messages: (data ?? []).reverse() as DmMessageRow[] });
 }

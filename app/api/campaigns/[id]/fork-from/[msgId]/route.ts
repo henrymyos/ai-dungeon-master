@@ -124,8 +124,10 @@ export async function POST(
         )
         .eq("campaign_id", id)
         .lte("id", msgIdNum)
-        .order("created_at", { ascending: true }),
-    );
+        // Newest first: at most 1000 rows come back, and the ones next to the
+        // fork point must be among them.
+        .order("id", { ascending: false }),
+    )?.reverse();
     if (msgs && msgs.length > 0) {
       const rows = msgs.map((m) => {
         const row: Record<string, unknown> = { ...m, campaign_id: newId };
