@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import {
   ChatBubbleIcon,
   DiceIcon,
@@ -55,7 +55,9 @@ type Message =
 const loadMarkdown = () => import("@/components/markdown-answer");
 const LazyMarkdown = lazy(() => loadMarkdown().then((m) => ({ default: m.MarkdownAnswer })));
 
-function MarkdownAnswer({ text }: { text: string }) {
+// memo: every streamed frame re-renders the whole log, and re-parsing each past
+// message with it cost seconds on a long adventure.
+const MarkdownAnswer = memo(function MarkdownAnswer({ text }: { text: string }) {
   return (
     <Suspense
       fallback={<div className="text-zinc-100 narration text-sm leading-relaxed my-2 whitespace-pre-wrap">{text}</div>}
@@ -63,7 +65,7 @@ function MarkdownAnswer({ text }: { text: string }) {
       <LazyMarkdown text={text} />
     </Suspense>
   );
-}
+});
 
 export function DmChat({
   campaignId,
