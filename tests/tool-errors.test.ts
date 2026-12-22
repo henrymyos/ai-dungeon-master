@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { executeTool, pickEnemy } from "../lib/tools";
+import { loadDmContext } from "../lib/summarize";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "stub";
@@ -43,4 +44,9 @@ test("pickEnemy prefers the exact name, then a substring, and skips the fallen",
   assert.equal(pickEnemy(foes, "the Goblin Archer")?.name, "Goblin Archer");
   assert.equal(pickEnemy(foes, "Wolf"), undefined);
   assert.equal(pickEnemy(null, "Wolf"), undefined);
+});
+
+test("a failed history read is an error, not an empty story", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => failed());
+  await assert.rejects(loadDmContext("11111111-1111-4111-8111-111111111111", { summary: "Before…", cursor: 3 }));
 });

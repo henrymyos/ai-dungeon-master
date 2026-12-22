@@ -166,7 +166,8 @@ export async function loadDmContext(
     .order("created_at", { ascending: true });
   if (cursor != null) q = q.gt("id", cursor);
 
-  const { data: rows } = await q;
+  // A failed read must not look like an empty history: the DM would restart the story.
+  const { data: rows } = await q.throwOnError();
   const recent = (rows ?? []).map((r) => ({
     role: r.role as "user" | "assistant",
     content: r.content as string,
