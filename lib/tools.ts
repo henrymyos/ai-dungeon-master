@@ -796,7 +796,9 @@ export async function executeTool(
         ? arc.acts.flatMap((a) => a.beats.map((b) => b.title))
         : [];
       const total = flatBeats.length;
-      const nextBeat = Math.min((cam.current_beat ?? 0) + 1, Math.max(total, 1));
+      // Counted anyway, the first beat would be skipped once the arc is written.
+      if (!total) throw new Error("This adventure has no story arc yet.");
+      const nextBeat = Math.min((cam.current_beat ?? 0) + 1, total);
       await admin
         .from("dm_campaigns")
         .update({

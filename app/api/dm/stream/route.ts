@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   // Ownership check.
   const { data: campaign, error: ownErr } = await admin
     .from("dm_campaigns")
-    .select("id, title, scenario")
+    .select("id, title, scenario, summary, summary_through_message_id")
     .eq("id", campaignId)
     .eq("user_id", userId)
     .single();
@@ -109,13 +109,11 @@ export async function POST(req: Request) {
   // Three independent steps, run together to save round trips before the
   // first token:
   // - bump updated_at (and the auto-title);
-  // - compress old turns into a recap if the campaign has gotten long, so the
-  //   DM uses the compacted context (non-fatal: on failure send full history);
-  // - load world state once per turn (it reads other columns/tables than the
-  //   recap). Tools that mutate world state (record_npc, advance_time, etc.)
-  //   feed their effects back to Claude via tool_results, which is sufficient
-  //   mid-turn coherence.
-  const [, summary, world] = await Promise.all([
+  // - read the recap and the turns after it;
+  // - load world state once per turn. Tools that mutate world state
+  //   (record_npc, advance_time, etc.) feed their effects back to Claude via
+  //   tool_results, which is sufficient mid-turn coherence.
+  const [, context, world] = await Promise.all([
     admin
       .from("dm_campaigns")
       .update({
@@ -123,17 +121,15 @@ export async function POST(req: Request) {
         ...(nextTitle ? { title: nextTitle } : {}),
       })
       .eq("id", campaignId),
-    summarizeCampaignIfNeeded(campaignId).catch(() => null),
+    loadDmContext(campaignId, {
+      summary: campaign.summary,
+      cursor: campaign.summary_through_message_id,
+    }).catch((e) => {
+      console.error("Couldn't read the story so far.", e);
+      return null;
+    }),
     loadWorld(campaignId),
   ]);
-  const summarizedCount = summary?.summarized ? summary.messagesCollapsed : undefined;
-
-  // The history reads the recap, so it waits for the summarizer (which
-  // hands it over, saving a re-read; on failure loadDmContext reads it).
-  const context = await loadDmContext(campaignId, summary?.recap).catch((e) => {
-    console.error("Couldn't read the story so far.", e);
-    return null;
-  });
   if (!context) {
     // The chat hands the text back on an error, so the saved turn has to go too.
     await admin.from("dm_messages").delete().eq("id", turn.id);
@@ -154,8 +150,6 @@ export async function POST(req: Request) {
 
     try {
       if (nextTitle) send({ type: "title", title: nextTitle });
-      if (summarizedCount)
-        send({ type: "summarized", messagesCollapsed: summarizedCount });
 
       // Build messages. The recap, if present, becomes a fake assistant
       // turn at the very start ("Previously…") so Claude treats it as
@@ -366,7 +360,13 @@ export async function POST(req: Request) {
   });
   // Keeps the function alive when the player disconnects mid-turn, so the
   // reply is still saved for when they come back.
-  after(() => finished);
+  // Then, once the campaign has gotten long, old turns are folded into a recap
+  // for the next turn, when nobody is waiting (on failure it sends full history).
+  after(() =>
+    finished
+      .then(() => summarizeCampaignIfNeeded(campaignId))
+      .catch((e) => console.warn("recap failed", e)),
+  );
 
   return new Response(body, {
     headers: {
