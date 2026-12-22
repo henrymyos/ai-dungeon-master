@@ -71,7 +71,7 @@ export type ToolEvent =
       description: string;
       duration_minutes: number | null;
     }
-  | { kind: "clear_status_effect"; name: string; cleared: boolean }
+  | { kind: "clear_status_effect"; name: string }
   | {
       kind: "start_encounter";
       encounter: string;
@@ -99,7 +99,6 @@ export type ToolEvent =
       kind: "update_quest_status";
       name: string;
       status: QuestStatus;
-      found: boolean;
     }
   | {
       kind: "advance_arc";
@@ -124,6 +123,12 @@ export function pickByName<T extends { name: string }>(
 ): T | null {
   const want = name.toLowerCase();
   return rows?.find((r) => r.name.toLowerCase() === want) ?? null;
+}
+
+/** Reported as done, a near-miss name ("Lost Sword" for "Find the Lost Sword")
+ *  leaves the row as it was for good; with the real names the DM can retry. */
+function notFound(what: string, name: string, rows: { name: string }[] | null) {
+  return new Error(`There is no ${what} "${name}". Existing: ${rows?.map((r) => r.name).join(", ") || "none"}.`);
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -588,18 +593,12 @@ export async function executeTool(
         .from("dm_statuses")
         .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName))
         .throwOnError();
       const existing = pickByName(matches, statusName);
-      if (existing) {
-        await admin.from("dm_statuses").delete().eq("id", existing.id).throwOnError();
-      }
-      if (existing) refreshPortraitInBackground(campaignId);
-      return {
-        kind: "clear_status_effect",
-        name: statusName,
-        cleared: Boolean(existing),
-      };
+      if (!existing) throw notFound("active status", statusName, matches);
+      await admin.from("dm_statuses").delete().eq("id", existing.id).throwOnError();
+      refreshPortraitInBackground(campaignId);
+      return { kind: "clear_status_effect", name: existing.name };
     }
     case "start_encounter": {
       const encName = String(args.name ?? "").trim();
@@ -768,11 +767,9 @@ export async function executeTool(
         .from("dm_quests")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName))
         .throwOnError();
       const existing = pickByName(matches, qName);
-      if (!existing)
-        return { kind: "update_quest_status", name: qName, status, found: false };
+      if (!existing) throw notFound("quest", qName, matches);
       await admin
         .from("dm_quests")
         .update({
@@ -782,7 +779,7 @@ export async function executeTool(
         })
         .eq("id", existing.id)
         .throwOnError();
-      return { kind: "update_quest_status", name: qName, status, found: true };
+      return { kind: "update_quest_status", name: existing.name, status };
     }
     case "advance_arc": {
       const note = typeof args.note === "string" ? args.note : null;

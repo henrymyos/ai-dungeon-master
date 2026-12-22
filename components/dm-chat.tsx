@@ -1293,7 +1293,7 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
   } else if (event.kind === "clear_status_effect") {
     glyph = "✨";
     tone = "good";
-    title = `${event.cleared ? "Cleared" : "Tried to clear"} ${event.name}`;
+    title = `Cleared ${event.name}`;
   } else if (event.kind === "start_encounter") {
     glyph = "⚔️";
     tone = "bad";
