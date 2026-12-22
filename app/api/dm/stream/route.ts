@@ -318,8 +318,9 @@ export async function POST(req: Request) {
         if (latest?.id !== turn.id) return;
       }
 
+      let savedId: number | undefined;
       if (accumulatedText.length > 0) {
-        const { error: saveErr } = await admin.from("dm_messages").insert({
+        const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
           campaign_id: campaignId,
           role: "assistant",
           content: accumulatedText,
@@ -335,13 +336,15 @@ export async function POST(req: Request) {
           output_tokens: totals.output_tokens,
           cache_read_tokens: totals.cache_read_tokens,
           cache_creation_tokens: totals.cache_creation_tokens,
-        });
+        }).select("id").single();
         // Tell the player now; otherwise the reply vanishes on reload.
         if (saveErr) throw new Error("The DM's reply couldn't be saved.");
+        savedId = saved.id;
       }
 
       send({ type: "usage", usage: totals });
-      send({ type: "done" });
+      // The id lets the player branch from this reply without a reload.
+      send({ type: "done", id: savedId });
     } catch (err) {
       send({
         type: "error",

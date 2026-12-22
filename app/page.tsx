@@ -198,8 +198,8 @@ function PageInner() {
       const next = previous.find((x) => x.id !== id);
       setActiveId(next?.id ?? null);
     }
-    const res = await fetch(`/api/campaigns/${id}`, { method: "DELETE" });
-    if (!res.ok) {
+    const res = await fetch(`/api/campaigns/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
       toast.error("Couldn't abandon adventure.");
       setCampaigns(previous);
     }

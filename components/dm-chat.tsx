@@ -244,6 +244,10 @@ export function DmChat({
     setBusy(true);
     let started = false;
     let flush = () => {};
+    const handBack = () => {
+      setMessages((m) => m.filter((x) => x.id !== userId));
+      setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
+    };
 
     try {
       const ctrl = new AbortController();
@@ -256,9 +260,7 @@ export function DmChat({
       });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
-        // Refused (e.g. the hourly limit), so not saved: hand the text back.
-        setMessages((m) => m.filter((x) => x.id !== userId));
-        setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
+        handBack(); // Refused (e.g. the hourly limit), so not saved.
         throw new Error(body.error ?? `DM call failed (${res.status})`);
       }
 
@@ -270,17 +272,13 @@ export function DmChat({
 
       let pending = "";
       let scheduled = false;
-      // Track which assistant message we're appending to + the running
-      // accumulated text for the FINAL card so we can speak it later
-      // without reaching back into React state.
+      // Track which assistant message we're appending to, the last one that
+      // got text, and the whole reply so we can speak it later without
+      // reaching back into React state.
       let currentDmId = dmId;
-      let finalText = "";
-      // Snapshot of the previous segment's narration captured right
-      // before a tool event resets finalText. Lets us still speak the
-      // narration when the only "new" event after the last token is a
-      // post-stream auto-generated set_scene (which leaves finalText
-      // empty).
-      let priorSegmentText = "";
+      let lastTextId = dmId;
+      let savedId: number | undefined;
+      let replyText = "";
       flush = () => {
         if (!pending) {
           scheduled = false;
@@ -290,7 +288,8 @@ export function DmChat({
         pending = "";
         scheduled = false;
         const targetId = currentDmId;
-        finalText += t;
+        lastTextId = targetId;
+        replyText += t;
         setMessages((m) =>
           m.map((msg) =>
             msg.id === targetId && msg.kind === "msg"
@@ -319,6 +318,7 @@ export function DmChat({
             text?: string;
             message?: string;
             event?: ToolEvent;
+            id?: number;
           };
           try {
             parsed = JSON.parse(line.slice(6));
@@ -370,38 +370,36 @@ export function DmChat({
               return out;
             });
             currentDmId = nextDmId;
-            if (finalText.trim().length > 0) priorSegmentText = finalText;
-            finalText = "";
             if (toolEvt.kind === "set_scene" && ambient.isEnabled()) {
               ambient.setMood(toolEvt.mood);
             }
             onToolEvent?.(toolEvt);
           } else if (parsed.type === "error") {
             streamErr = parsed.message ?? "DM call failed.";
+          } else if (parsed.type === "done") {
+            savedId = parsed.id;
           }
         }
       }
       if (pending) flush();
 
-      // Clean up any trailing empty assistant card.
+      // Clean up any trailing empty assistant card, and give the reply its
+      // saved id so it can be branched from right away.
       setMessages((m) =>
-        m.filter(
-          (x) => !(x.kind === "msg" && x.role === "assistant" && x.content.length === 0),
-        ),
+        m
+          .filter(
+            (x) => !(x.kind === "msg" && x.role === "assistant" && x.content.length === 0),
+          )
+          .map((x) => (savedId && x.id === lastTextId ? { ...x, id: String(savedId) } : x)),
       );
 
       if (streamErr) throw new Error(streamErr);
 
-      // Speak the final accumulated text from this turn. Read state via
-      // localStorage rather than the captured `ttsOn` closure so toggling
-      // the speaker on/off during streaming takes effect.
-      // Prefer the live segment; fall back to the segment captured before
-      // a trailing tool event (e.g. the auto-generated set_scene that
-      // fires after the narration finishes).
-      const speakText =
-        finalText.trim().length > 0 ? finalText : priorSegmentText;
-      if (isTtsEnabled() && speakText.trim().length > 0) {
-        speak(speakText);
+      // Speak the whole reply. Read state via localStorage rather than the
+      // captured `ttsOn` closure so toggling the speaker on/off during
+      // streaming takes effect.
+      if (isTtsEnabled() && replyText.trim().length > 0) {
+        speak(replyText);
       }
 
       onCampaignChanged?.();
@@ -423,6 +421,10 @@ export function DmChat({
       if (started && e instanceof TypeError) {
         // The connection dropped mid-reply; the server finishes and saves the turn.
         toast.error("Connection lost. Reload in a moment to see the DM's reply.");
+      } else if (e instanceof TypeError) {
+        // Never got an answer (offline). Left in the story it couldn't be retried: it isn't saved.
+        handBack();
+        toast.error("Couldn't reach the DM. Your action is back in the box.");
       } else if (e instanceof Error && e.name !== "AbortError") {
         toast.error(e.message);
       }
@@ -885,8 +887,8 @@ function CinematicView({
   const assistant = [...currentTurn].reverse().find(isAssistant);
   const assistantPersistedId =
     assistant && /^\d+$/.test(assistant.id) ? assistant.id : null;
-  const assistantIsStreaming =
-    busy && assistant != null && assistant.content.length > 0;
+  // A tool event starts a new message; the reply is all of them, as it's saved.
+  const reply = currentTurn.filter(isAssistant).map((m) => m.content).join("");
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
@@ -989,7 +991,7 @@ function CinematicView({
       {assistant ? (
         <div className="group relative rounded-2xl border border-[var(--border)] bg-[#1a1410]/40 px-5 py-5 overflow-hidden">
           <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
-          {assistant.content.length === 0 ? (
+          {reply.length === 0 ? (
             <div className="flex items-center gap-3 text-sm text-[var(--muted)] py-1">
               <span className="flex gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] pulse-dot" style={{ animationDelay: "0ms" }} />
@@ -999,11 +1001,11 @@ function CinematicView({
               The DM considers your action…
             </div>
           ) : (
-            <div className={assistantIsStreaming ? "narration-streaming" : undefined}>
-              <MarkdownAnswer text={assistant.content} />
+            <div className={busy ? "narration-streaming" : undefined}>
+              <MarkdownAnswer text={reply} />
             </div>
           )}
-          {assistantPersistedId && !busy && (
+          {!busy && (
             <div
               className="absolute top-2 right-2 flex items-center gap-1
                          opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
@@ -1020,16 +1022,18 @@ function CinematicView({
                   Retry
                 </button>
               )}
-              <button
-                onClick={() => onFork(assistantPersistedId)}
-                title="Branch a new adventure from this moment"
-                className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
-                           text-[var(--muted)] hover:text-[var(--accent)]
-                           border border-[var(--border)] hover:border-[var(--accent)]/40
-                           bg-[#100c08]/80 backdrop-blur-sm"
-              >
-                Branch
-              </button>
+              {assistantPersistedId && (
+                <button
+                  onClick={() => onFork(assistantPersistedId)}
+                  title="Branch a new adventure from this moment"
+                  className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
+                             text-[var(--muted)] hover:text-[var(--accent)]
+                             border border-[var(--border)] hover:border-[var(--accent)]/40
+                             bg-[#100c08]/80 backdrop-blur-sm"
+                >
+                  Branch
+                </button>
+              )}
             </div>
           )}
         </div>
