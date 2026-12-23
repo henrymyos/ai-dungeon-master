@@ -24,7 +24,8 @@ function ok<T>(res: { data: T; error: unknown }): T {
  *     when it ends at or before the fork point), time,
  *     weather, story arc, current beat, scenario (the DM's setting)
  *   - copies the player's character and skills/inventory exactly
- *   - copies all NPCs, locations, lore, statuses, quests
+ *   - copies the NPCs, locations, lore, statuses and quests that existed at
+ *     the fork point; a quest that closed later is open again
  *   - copies messages up to and INCLUDING the fork point
  *   - skips the source's active encounter (if any) — combat doesn't
  *     reset on a save point
@@ -157,10 +158,13 @@ export async function POST(
       }
     }
 
-    // 6. Copy NPCs / locations / lore / quests.
-    const childCopiers: { from: string; cols: string[] }[] = [
+    // 6. Copy NPCs / locations / lore / quests, without the ones met after the
+    // fork point: the DM would know them before the player does. A turn's rows are
+    // written before its reply is saved, so the fork point's own rows are kept.
+    const childCopiers: { from: string; since: string; cols: string[] }[] = [
       {
         from: "dm_npcs",
+        since: "first_seen_at",
         cols: [
           "name",
           "description",
@@ -173,6 +177,7 @@ export async function POST(
       },
       {
         from: "dm_locations",
+        since: "first_visited_at",
         cols: [
           "name",
           "description",
@@ -181,9 +186,10 @@ export async function POST(
           "last_visited_at",
         ],
       },
-      { from: "dm_lore", cols: ["fact", "created_at"] },
+      { from: "dm_lore", since: "created_at", cols: ["fact", "created_at"] },
       {
         from: "dm_quests",
+        since: "created_at",
         cols: [
           "name",
           "description",
@@ -194,13 +200,26 @@ export async function POST(
         ],
       },
     ];
-    for (const { from, cols } of childCopiers) {
+    for (const { from, since, cols } of childCopiers) {
       const data = ok(
-        await admin.from(from).select(cols.join(", ")).eq("campaign_id", id),
+        await admin
+          .from(from)
+          .select(cols.join(", "))
+          .eq("campaign_id", id)
+          .lte(since, fork.created_at),
       );
       const rows = (data as Record<string, unknown>[] | null) ?? [];
       if (rows.length > 0) {
-        const scoped = rows.map((row) => ({ ...row, campaign_id: newId }));
+        const scoped = rows.map((row) => ({
+          ...row,
+          // Closed after the fork point: still to be done on this branch.
+          ...(from === "dm_quests" &&
+          row.status !== "active" &&
+          Date.parse(row.updated_at as string) > Date.parse(fork.created_at)
+            ? { status: "active", notes: null }
+            : {}),
+          campaign_id: newId,
+        }));
         ok(await admin.from(from).insert(scoped));
       }
     }
@@ -211,7 +230,8 @@ export async function POST(
         await admin
           .from("dm_statuses")
           .select("name, kind, description, expires_at_minutes, created_at")
-          .eq("character_id", oldCharId),
+          .eq("character_id", oldCharId)
+          .lte("created_at", fork.created_at),
       );
       if (statuses && statuses.length > 0) {
         const rows = statuses.map((s) => ({ ...s, character_id: newChar.id }));
