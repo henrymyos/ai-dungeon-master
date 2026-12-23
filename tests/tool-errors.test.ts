@@ -48,6 +48,16 @@ for (const [tool, method] of [["update_quest_status", "PATCH"], ["clear_status_e
   });
 }
 
+test("taking on a quest that was closed makes it active again", async (t) => {
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    if (init?.method === "PATCH") sent.push(String(init.body));
+    return Response.json([{ id: 1, name: "Find the Lost Sword" }]);
+  });
+  await executeTool("record_quest", { name: "find the lost sword", description: "It's missing again." }, "11111111-1111-4111-8111-111111111111");
+  assert.equal(JSON.parse(sent[0]).status, "active");
+});
+
 test("a failed write is an error, not a reported success", async (t) => {
   const { result } = await run(t, "update_hp", { delta: -3, reason: "slash" }, (m) =>
     m === "GET" ? Response.json({ hp: 10, max_hp: 10 }) : failed(),

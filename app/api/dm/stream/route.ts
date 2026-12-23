@@ -206,9 +206,9 @@ export async function POST(req: Request) {
         const stream = client.messages.stream({
           model: DM_MODEL,
           max_tokens: 700,
-          // Tools + static prompt (~3.5K tokens) sit under Haiku 4.5's 4096-token
-          // cache minimum, so the system marker alone never caches. The automatic
-          // marker caches the whole prefix, so tool-loop rounds re-read it at 0.1x.
+          // The system marker carries the tools + static prompt from turn to turn.
+          // This automatic one also covers the state and the story so far, so
+          // tool-loop rounds re-read those at 0.1x.
           cache_control: { type: "ephemeral" },
           system,
           tools: DM_TOOLS,
