@@ -146,6 +146,9 @@ export function DmChat({
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // An undo or a branch on its way to the server. A second tap would act on the turn
+  // before (the first tap already took the last one off the screen) or branch twice.
+  const pendingRef = useRef(false);
   const toast = useToast();
 
   // Clear history when there's no campaign (adjusting state during render, per React docs).
@@ -242,7 +245,7 @@ export function DmChat({
 
   async function send(forcedAction?: string) {
     const action = (forcedAction ?? input).trim();
-    if (!action || busy || !campaignId) return;
+    if (!action || busy || pendingRef.current || !campaignId) return;
 
     // Chrome restricts speechSynthesis to a recent user gesture. Send is
     // triggered by either a click or Enter — both qualify — so queue a
@@ -468,13 +471,14 @@ export function DmChat({
    *  hit the server rewind endpoint, and return the deleted user action
    *  text so callers can decide whether to replay it. */
   async function rewindLastTurn(): Promise<string | null> {
-    if (!campaignId || busy) return null;
+    if (!campaignId || busy || pendingRef.current) return null;
     // Optimistic: peel everything since the last user message off the local
     // list, and put it back if the server refuses.
     const before = messages;
     const last = before.findLastIndex((x) => x.kind === "msg" && x.role === "user");
     const item = before[last];
     if (item?.kind !== "msg") return null;
+    pendingRef.current = true;
     setMessages(before.slice(0, last));
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/rewind`, {
@@ -491,6 +495,8 @@ export function DmChat({
       setMessages(before);
       toast.error(e instanceof Error ? e.message : "Rewind failed.");
       return null;
+    } finally {
+      pendingRef.current = false;
     }
   }
 
@@ -514,7 +520,8 @@ export function DmChat({
   }
 
   async function fork(messageId: string) {
-    if (!campaignId) return;
+    if (!campaignId || pendingRef.current) return;
+    pendingRef.current = true;
     try {
       const res = await fetch(
         `/api/campaigns/${campaignId}/fork-from/${messageId}`,
@@ -532,6 +539,8 @@ export function DmChat({
       onForked?.(campaign.id);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Fork failed.");
+    } finally {
+      pendingRef.current = false;
     }
   }
 
