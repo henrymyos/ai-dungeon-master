@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
 type Props = {
@@ -25,23 +25,14 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: Props) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
   const mounted = useIsClient();
-
-  useEffect(() => {
-    if (!open) return;
-    confirmRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onCancel();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
+  const dialogRef = useDialog(open, onCancel);
 
   if (!open || !mounted) return null;
 
   const dialog = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -67,16 +58,16 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="px-3.5 py-1.5 text-sm rounded-md border border-[var(--border)] text-zinc-200
+            className="min-h-(--tap) px-3.5 py-1.5 text-sm rounded-md border border-[var(--border)] text-zinc-200
                        hover:bg-[#1a1410]/60 transition-colors"
           >
             {cancelLabel}
           </button>
           <button
-            ref={confirmRef}
+            data-autofocus
             type="button"
             onClick={onConfirm}
-            className={`px-3.5 py-1.5 text-sm rounded-md font-medium transition-all
+            className={`min-h-(--tap) px-3.5 py-1.5 text-sm rounded-md font-medium transition-all
                         ${
                           destructive
                             ? "bg-red-500/90 text-zinc-50 hover:bg-red-500 shadow-[0_4px_16px_-6px_rgba(239,68,68,0.6)]"
