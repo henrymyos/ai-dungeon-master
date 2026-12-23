@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDynamicStateBlock, buildStaticSystemPrompt } from "../lib/dm";
+import { buildDynamicStateBlock, buildStaticSystemPrompt, DM_TOOLS } from "../lib/dm";
 import type { DmCharacter, DmWorld } from "../lib/db";
 
 // Pure prompt builders: no API key or database needed.
@@ -54,6 +54,17 @@ test("character sheet lists HP, stats, skills, stacked items and trimmed backsto
   assert.match(out, /Stealth 2/);
   assert.match(out, /Carrying: Rope, Arrow \(×12\)/);
   assert.match(out, /verbatim\): Raised by smugglers\.$/m);
+});
+
+test("at 0 HP the DM is told the player is down", () => {
+  assert.match(buildDynamicStateBlock({ ...hero, hp: 0 }, null), /HP: 0 \/ 10 \(down/);
+  assert.doesNotMatch(buildDynamicStateBlock(hero, null), /\(down/);
+  assert.match(buildStaticSystemPrompt(), /0 HP[\s\S]*Never declare a game over/);
+});
+
+test("the fixed instructions stay long enough to be cached between turns", () => {
+  // 13,695 characters counted as 4,312 tokens; Haiku 4.5 caches from 4,096 (about 13,010).
+  assert.ok(JSON.stringify(DM_TOOLS).length + buildStaticSystemPrompt().length >= 13_300);
 });
 
 test("bare character falls back to placeholders and skips backstory", () => {

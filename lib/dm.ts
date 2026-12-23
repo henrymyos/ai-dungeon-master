@@ -36,6 +36,11 @@ Combat encounters:
 - defeat_enemy — when an enemy is killed, knocked out, or flees.
 - end_encounter — when combat is resolved. Provide an outcome string (e.g. "victory", "fled", "negotiated").
 
+When the player hits 0 HP:
+- They are down, not dead. Never declare a game over; the story goes on at a price.
+- In the same turn, close the fight (end_encounter, e.g. "overpowered") unless an ally is still fighting for them, pass the time (advance_time), and bring them round somewhere worse off: captured, robbed (remove_item), rescued by someone who will want a favor, or carrying a wound (apply_status_effect, kind='injury').
+- Give back a few HP with update_hp as they come to. At 0 HP they can't fight, run or cast; if they try, let the body refuse.
+
 World state (use these to keep long campaigns coherent):
 - record_npc — the first time the player learns a notable character's name, OR when an existing NPC's attitude/relationship has meaningfully shifted. Don't record every random villager — only people the player might encounter again.
 - record_location — when the player visits a distinct, notable place worth remembering (a town, dungeon, landmark, shop). Not every clearing.
@@ -47,6 +52,8 @@ Do NOT call tools for fluff. A whispering wind doesn't need a die roll. Only cal
 /**
  * The static instructions Claude needs every turn. Stable so Anthropic's
  * prompt cache can ride on it across turns.
+ * Tools + this must stay above Haiku 4.5's 4096-token cache minimum (4.3K when
+ * last counted): below it every turn pays full price for them.
  */
 export function buildStaticSystemPrompt(): string {
   return `${BASE_SYSTEM_PROMPT}\n\n${TOOL_INSTRUCTIONS}`;
@@ -88,7 +95,7 @@ export function buildDynamicStateBlock(
       "## Player character (live state — keep narration consistent with this)",
       `Name: ${character.name}`,
       `Class: ${character.class}`,
-      `HP: ${character.hp} / ${character.max_hp}`,
+      `HP: ${character.hp} / ${character.max_hp}${character.hp <= 0 ? " (down: bring them round this turn, at a price)" : ""}`,
       `Attributes: STR ${attrs.strength} · DEX ${attrs.dexterity} · WITS ${attrs.wits}`,
       `Trained skills (pass skill_name to roll_dice when relevant): ${skills}`,
       `Carrying: ${inv}`,

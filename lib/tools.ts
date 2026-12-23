@@ -741,7 +741,8 @@ export async function executeTool(
       if (existing) {
         await admin
           .from("dm_quests")
-          .update({ description, updated_at: new Date().toISOString() })
+          // The DM only sees active quests, so naming a closed one means it's back on.
+          .update({ description, status: "active", updated_at: new Date().toISOString() })
           .eq("id", existing.id)
           .throwOnError();
         return { kind: "record_quest", name: qName, description, isNew: false };
