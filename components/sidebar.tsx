@@ -80,8 +80,8 @@ export function Sidebar({
       <aside
         className={`fixed md:static inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-[var(--border)]
                     bg-[#100c08]/95 md:bg-[#100c08]/60 backdrop-blur-sm flex flex-col overflow-y-auto overscroll-contain
-                    transition-transform duration-200 ease-out
-                    ${open ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
+                    transition-[translate,visibility] duration-200 ease-out
+                    ${open ? "translate-x-0" : "max-md:invisible -translate-x-full md:translate-x-0"}`}
       >
         <div className="px-5 py-5 border-b border-[var(--border)] bg-gradient-to-b from-[var(--accent)]/[0.08] to-transparent flex items-start justify-between gap-3">
           <div className="min-w-0">

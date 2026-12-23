@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 import { CloseIcon } from "@/components/icons";
 import type { ClassKey } from "@/lib/db";
@@ -58,15 +59,7 @@ export function NewAdventureForm({
   const [backstory, setBackstory] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const mounted = useIsClient();
-
-  useEffect(() => {
-    if (!inline && !open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !inline) onClose?.();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, inline, onClose]);
+  const dialogRef = useDialog(open && !inline, onClose);
 
   async function submit() {
     if (submitting) return;
@@ -198,6 +191,7 @@ export function NewAdventureForm({
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -220,7 +214,7 @@ export function NewAdventureForm({
             <p className="mt-0.5 text-xs text-[var(--muted)]">{subtitle}</p>
           </div>
           <button
-            autoFocus
+            data-autofocus
             onClick={onClose}
             className="shrink-0 w-(--tap) h-(--tap) flex items-center justify-center rounded-(--r-md) text-[var(--muted)] hover:text-zinc-100"
             aria-label="Close"

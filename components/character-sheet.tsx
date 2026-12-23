@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
-import { useEffect } from "react";
 import type { DmCharacter, DmStatus, StatusKind } from "@/lib/db";
 import { CloseIcon } from "@/components/icons";
 
@@ -217,6 +217,7 @@ function ClassPickerModal({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const mounted = useIsClient();
+  const dialogRef = useDialog(open, onClose);
 
   // Reset the form when the modal opens or another character loads (adjusting state during render, per React docs).
   // Not on every new `current` object: polls and turns replace it, which wiped a half-typed name.
@@ -229,15 +230,6 @@ function ClassPickerModal({
       setSaveError(null);
     }
   }
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   if (!open || !mounted) return null;
 
@@ -269,6 +261,7 @@ function ClassPickerModal({
 
   const modal = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Customize character"
@@ -279,17 +272,17 @@ function ClassPickerModal({
         onClick={onClose}
       />
       <div
-        className="relative w-[min(440px,calc(100vw-2rem))] rounded-2xl border border-[var(--border)]
-                   bg-[#100c08]/95 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] overflow-hidden"
+        className="relative w-[min(440px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)]
+                   bg-[#100c08]/95 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)]"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
         <header className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <h2 className="text-sm font-semibold">Customize character</h2>
           <button
-            autoFocus
+            data-autofocus
             onClick={onClose}
-            className="text-[var(--muted)] hover:text-zinc-100"
+            className="w-(--tap) h-(--tap) -my-3 -mr-3 flex items-center justify-center text-[var(--muted)] hover:text-zinc-100"
             aria-label="Close"
           >
             <CloseIcon className="w-4 h-4" />
@@ -353,14 +346,14 @@ function ClassPickerModal({
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--border)] bg-[#1a1410]/40">
           <button
             onClick={onClose}
-            className="px-3.5 py-1.5 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:bg-[#1a1410]/60 transition-colors"
+            className="min-h-(--tap) px-3.5 py-1.5 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:bg-[#1a1410]/60 transition-colors"
           >
             Cancel
           </button>
           <button
             disabled={saving || !name.trim()}
             onClick={save}
-            className="px-3.5 py-1.5 text-sm rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 disabled:opacity-50 transition-all"
+            className="min-h-(--tap) px-3.5 py-1.5 text-sm rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 disabled:opacity-50 transition-all"
           >
             {saving ? "Saving…" : "Save"}
           </button>

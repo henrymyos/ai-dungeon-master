@@ -24,6 +24,7 @@ import {
 } from "@/lib/speech";
 import { ambient } from "@/lib/ambient";
 import { sfx } from "@/lib/sfx";
+import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
 type Props = {
@@ -1118,14 +1119,7 @@ function ShareModal({
     setPrevShareToken(shareToken);
     setToken(shareToken);
   }
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const dialogRef = useDialog(open, onClose);
 
   if (!open) return null;
 
@@ -1179,6 +1173,7 @@ function ShareModal({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Share this adventure"
@@ -1194,7 +1189,7 @@ function ShareModal({
         onClick={(e) => e.stopPropagation()}
         // No close button to land on, and Generate would create a public link: focus the box itself.
         tabIndex={-1}
-        autoFocus
+        data-autofocus
       >
         <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
         <div className="px-5 py-4 border-b border-[var(--border)]">
@@ -1233,7 +1228,7 @@ function ShareModal({
             <button
               disabled={busy}
               onClick={generate}
-              className="w-full px-3 py-2 text-sm rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 disabled:opacity-50 transition-all"
+              className="w-full min-h-(--tap) px-3 py-2 text-sm rounded-md font-medium bg-[var(--accent)] text-zinc-950 hover:brightness-110 disabled:opacity-50 transition-all"
             >
               {busy ? "Creating…" : "Create share link"}
             </button>
