@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { DmWorld, NpcAttitude, QuestStatus } from "@/lib/db";
+import type { DmQuest, DmWorld, NpcAttitude, QuestStatus } from "@/lib/db";
 
 const ATTITUDE_COLOR: Record<NpcAttitude, string> = {
   friendly: "text-emerald-400",
@@ -32,104 +32,111 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
       <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
         World
       </p>
-      {world.quests.length > 0 && (
-        <Section title={`Quests · ${world.quests.filter((q) => q.status === "active").length} active`}>
-          <ul className="space-y-1.5">
-            {world.quests.slice(0, 12).map((q) => (
-              <li
-                key={q.id}
-                className="leading-snug border-l-2 border-[var(--border)] pl-2"
+      <Section
+        title={`Quests · ${world.quests.filter((q) => q.status === "active").length} active`}
+        items={activeFirst(world.quests)}
+        render={(q) => (
+          <li
+            key={q.id}
+            className="leading-snug border-l-2 border-[var(--border)] pl-2"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span
+                className={`font-medium truncate ${QUEST_TONE[q.status]}`}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span
-                    className={`font-medium truncate ${QUEST_TONE[q.status]}`}
-                  >
-                    {q.name}
-                  </span>
-                  <span className="text-xs uppercase tracking-wider text-[var(--muted)] shrink-0">
-                    {q.status}
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--muted)] line-clamp-2">
-                  {q.description}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+                {q.name}
+              </span>
+              <span className="text-xs uppercase tracking-wider text-[var(--muted)] shrink-0">
+                {q.status}
+              </span>
+            </div>
+            <p className="text-xs text-[var(--muted)] line-clamp-2">
+              {q.description}
+            </p>
+          </li>
+        )}
+      />
 
-      {world.npcs.length > 0 && (
-        <Section title={`NPCs · ${world.npcs.length}`}>
-          <ul className="space-y-1.5">
-            {world.npcs.slice(0, 12).map((n) => (
-              <li
-                key={n.id}
-                className="leading-snug border-l-2 border-[var(--border)] pl-2"
+      <Section
+        title={`NPCs · ${world.npcs.length}`}
+        items={world.npcs}
+        render={(n) => (
+          <li
+            key={n.id}
+            className="leading-snug border-l-2 border-[var(--border)] pl-2"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-zinc-100 font-medium truncate">
+                {n.name}
+              </span>
+              <span
+                className={`text-xs uppercase tracking-wider shrink-0 ${ATTITUDE_COLOR[n.attitude]}`}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-zinc-100 font-medium truncate">
-                    {n.name}
-                  </span>
-                  <span
-                    className={`text-xs uppercase tracking-wider shrink-0 ${ATTITUDE_COLOR[n.attitude]}`}
-                  >
-                    {n.attitude}
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--muted)] line-clamp-2">
-                  {n.description}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+                {n.attitude}
+              </span>
+            </div>
+            <p className="text-xs text-[var(--muted)] line-clamp-2">
+              {n.description}
+            </p>
+          </li>
+        )}
+      />
 
-      {world.locations.length > 0 && (
-        <Section title={`Locations · ${world.locations.length}`}>
-          <ul className="space-y-1.5">
-            {world.locations.slice(0, 12).map((l) => (
-              <li
-                key={l.id}
-                className="leading-snug border-l-2 border-[var(--border)] pl-2"
-              >
-                <p className="text-zinc-100 font-medium truncate">{l.name}</p>
-                <p className="text-xs text-[var(--muted)] line-clamp-2">
-                  {l.description}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <Section
+        title={`Locations · ${world.locations.length}`}
+        items={world.locations}
+        render={(l) => (
+          <li
+            key={l.id}
+            className="leading-snug border-l-2 border-[var(--border)] pl-2"
+          >
+            <p className="text-zinc-100 font-medium truncate">{l.name}</p>
+            <p className="text-xs text-[var(--muted)] line-clamp-2">
+              {l.description}
+            </p>
+          </li>
+        )}
+      />
 
-      {world.lore.length > 0 && (
-        <Section title={`Lore · ${world.lore.length}`}>
-          <ul className="space-y-1.5">
-            {world.lore.slice(0, 10).map((f) => (
-              <li
-                key={f.id}
-                className="leading-snug border-l-2 border-[var(--border)] pl-2 text-xs text-zinc-300"
-              >
-                {f.fact}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <Section
+        title={`Lore · ${world.lore.length}`}
+        items={world.lore}
+        render={(f) => (
+          <li
+            key={f.id}
+            className="leading-snug border-l-2 border-[var(--border)] pl-2 text-xs text-zinc-300"
+          >
+            {f.fact}
+          </li>
+        )}
+      />
     </div>
   );
 }
 
-function Section({
+/** Rows shown before "Show all". */
+const FIRST = 12;
+
+/** The list comes newest change first, which would push a long-running quest
+ *  below every errand finished since. */
+export function activeFirst(quests: DmQuest[]): DmQuest[] {
+  return [...quests].sort(
+    (a, b) => Number(b.status === "active") - Number(a.status === "active"),
+  );
+}
+
+function Section<T>({
   title,
-  children,
+  items,
+  render,
 }: {
   title: string;
-  children: React.ReactNode;
+  items: T[];
+  render: (item: T) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
+  if (items.length === 0) return null;
   return (
     <div>
       <button
@@ -143,7 +150,21 @@ function Section({
           ›
         </span>
       </button>
-      {open && <div className="mt-1.5">{children}</div>}
+      {open && (
+        <ul className="mt-1.5 space-y-1.5">
+          {(all ? items : items.slice(0, FIRST)).map(render)}
+        </ul>
+      )}
+      {open && items.length > FIRST && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((a) => !a)}
+          className="min-h-(--tap) text-xs text-[var(--accent)] hover:underline"
+        >
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
     </div>
   );
 }

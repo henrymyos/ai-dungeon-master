@@ -12,6 +12,7 @@ import {
   type StoryArc,
 } from "@/lib/db";
 
+// The DM gets the newest facts, to keep the prompt small; the World panel lists them all.
 const RECENT_LORE_LIMIT = 12;
 
 export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
@@ -49,8 +50,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
       .from("dm_lore")
       .select("id, campaign_id, fact, created_at")
       .eq("campaign_id", campaignId)
-      .order("created_at", { ascending: false })
-      .limit(RECENT_LORE_LIMIT),
+      .order("created_at", { ascending: false }),
     admin
       .from("dm_characters")
       .select("id")
