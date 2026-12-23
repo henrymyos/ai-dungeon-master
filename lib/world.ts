@@ -162,7 +162,18 @@ export function describeTimeOfDay(minutes: number): string {
 const dmNotes = (notes: string | null) =>
   notes?.trim() ? ` [DM notes: ${notes.trim()}]` : "";
 
-export function worldStateForPrompt(world: DmWorld): string {
+const KNOWN_LIMIT = 12;
+
+/** The most recent people or places, plus older ones the player just named
+ *  ("back to Mira" for Mira Thornwood): the DM would reinvent those otherwise. */
+export function inPlay<T extends { name: string }>(rows: T[], action: string): T[] {
+  const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const said = new Set(words(action).filter((w) => w !== "the" && w !== "and"));
+  const named = rows.slice(KNOWN_LIMIT).filter((r) => words(r.name).some((w) => said.has(w)));
+  return [...rows.slice(0, KNOWN_LIMIT), ...named.slice(0, KNOWN_LIMIT)];
+}
+
+export function worldStateForPrompt(world: DmWorld, action = ""): string {
   const lines: string[] = ["## Current world state"];
   lines.push(
     `Time: Day ${world.day_count}, ${formatTime(world.time_minutes)} (${describeTimeOfDay(world.time_minutes)})`,
@@ -215,8 +226,8 @@ export function worldStateForPrompt(world: DmWorld): string {
     }
   }
 
-  const people = world.npcs.slice(0, 12);
-  const places = world.locations.slice(0, 12);
+  const people = inPlay(world.npcs, action);
+  const places = inPlay(world.locations, action);
   if ([...people, ...places].some((x) => dmNotes(x.notes))) {
     lines.push("");
     lines.push(

@@ -176,6 +176,7 @@ export async function POST(req: Request) {
         character,
         world,
         (campaign as { scenario?: string | null }).scenario ?? null,
+        action,
       );
       const system: Anthropic.TextBlockParam[] = [
         {
