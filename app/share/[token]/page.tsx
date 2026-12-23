@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -9,27 +10,43 @@ import { isShareToken } from "@/lib/share-token";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// cache(): the page and its metadata share one read per request.
+const loadShared = cache(async (token: string) => {
+  if (!isShareToken(token)) return null;
+  const { data } = await db()
+    .from("dm_campaigns")
+    .select("id, title, summary")
+    .eq("share_token", token)
+    .single();
+  return data;
+});
+
 // Share links are unlisted (the token is the only key), so keep them out of
-// search results and give the tab a name instead of the bare site title.
-export const metadata: Metadata = {
-  title: "Shared adventure",
-  robots: { index: false, follow: true },
-};
+// search results; the link preview and the tab carry the story's own name.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+  const campaign = await loadShared((await params).token);
+  const title = campaign?.title ?? "Shared adventure";
+  const description = "An adventure played with AI Dungeon Master. Read it, then start your own.";
+  return {
+    title,
+    description,
+    robots: { index: false, follow: true },
+    openGraph: { title, description, type: "article", images: "/opengraph-image" },
+  };
+}
 
 export default async function SharePage({
   params,
 }: {
   params: Promise<{ token: string }>;
 }) {
-  const { token } = await params;
-  if (!isShareToken(token)) return notFound();
-  const admin = db();
-  const { data: campaign } = await admin
-    .from("dm_campaigns")
-    .select("id, title, summary, created_at")
-    .eq("share_token", token)
-    .single();
+  const campaign = await loadShared((await params).token);
   if (!campaign) return notFound();
+  const admin = db();
 
   const [{ data: messages }, { data: character }] = await Promise.all([
     admin
@@ -46,7 +63,7 @@ export default async function SharePage({
 
   return (
     <main className="min-h-dvh">
-      <header className="px-6 py-5 border-b border-[var(--border)] flex items-center justify-between">
+      <header className="px-6 py-5 border-b border-[var(--border)] flex items-center justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
             Shared adventure
@@ -62,22 +79,23 @@ export default async function SharePage({
         </div>
         <Link
           href="/"
-          className="text-xs text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
+          className="tap-hit shrink-0 text-xs text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
         >
           Start your own →
         </Link>
       </header>
 
       <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 space-y-6">
+        {/* The recap covers turns that are all printed below, so it's a spoiler here. */}
         {campaign.summary && (
-          <section className="rounded-2xl border border-[var(--border)] bg-[#1a1410]/30 px-5 py-4">
-            <p className="text-xs uppercase tracking-wider text-[var(--muted)] mb-1.5">
-              Previously
-            </p>
-            <p className="text-sm text-zinc-300 leading-relaxed italic">
+          <details className="rounded-2xl border border-[var(--border)] bg-[#1a1410]/30 px-5">
+            <summary className="flex items-center min-h-(--tap) cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--accent)]">
+              Read the short version (gives away the story)
+            </summary>
+            <p className="pb-4 text-sm text-zinc-300 leading-relaxed italic">
               {campaign.summary}
             </p>
-          </section>
+          </details>
         )}
         <ul className="space-y-5">
           {(messages ?? []).map((m) =>
@@ -98,6 +116,15 @@ export default async function SharePage({
             ),
           )}
         </ul>
+        <div className="border-t border-[var(--border)] pt-6 pb-4 text-center">
+          <p className="text-sm text-[var(--muted)]">That&apos;s the story so far.</p>
+          <Link
+            href="/"
+            className="mt-3 inline-flex items-center min-h-(--tap) px-5 rounded-(--r-sm) border border-[var(--accent)]/50 text-sm text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
+          >
+            Start your own adventure
+          </Link>
+        </div>
       </div>
     </main>
   );
