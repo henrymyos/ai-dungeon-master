@@ -61,6 +61,7 @@ export function buildDynamicStateBlock(
   character: DmCharacter | null,
   world: DmWorld | null,
   scenario: string | null = null,
+  action = "",
 ): string {
   const parts: string[] = [];
 
@@ -101,7 +102,7 @@ export function buildDynamicStateBlock(
   }
 
   if (world) {
-    parts.push(worldStateForPrompt(world));
+    parts.push(worldStateForPrompt(world, action));
   }
 
   return parts.join("\n\n");

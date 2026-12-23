@@ -103,6 +103,19 @@ test("worldStateForPrompt caps NPCs and locations at 12", () => {
   assert.doesNotMatch(out, /- N12 /);
 });
 
+test("worldStateForPrompt adds an older person or place the player names", () => {
+  const recent = Array.from({ length: 12 }, (_, i) => `Guard ${i}`);
+  const rows = [...recent, "Mira Thornwood", "The Old Mill", "Bo"].map((name) => ({ name, attitude: "neutral", relationship: 0, description: "d", notes: null }));
+  const at = (action: string) => worldStateForPrompt({ ...base, npcs: rows, locations: rows } as unknown as DmWorld, action);
+  assert.equal(at("I ride back to mira's house.").match(/- Mira Thornwood/g)?.length, 2);
+  assert.match(at("Return to the mill"), /- The Old Mill/);
+  // "the" alone names nothing, and part of a word is not a name.
+  assert.doesNotMatch(at("I open the door"), /Old Mill|Thornwood/);
+  assert.doesNotMatch(at("I admired the miller"), /Old Mill|Thornwood/);
+  // One already in the recent twelve isn't listed twice.
+  assert.equal(at("I greet the guard").match(/- Guard 3 \(/g)?.length, 1);
+});
+
 test("worldStateForPrompt gives the DM its own notes on people and places", () => {
   const npc = { name: "Mara", attitude: "friendly", relationship: 10, description: "innkeeper" };
   const place = { name: "Old Mill", description: "a ruin" };
