@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { db } from "@/lib/db";
+import { db, type DmScene } from "@/lib/db";
 import { MarkdownAnswer } from "@/components/markdown-answer";
+import { SceneCard } from "@/components/scene-card";
 import { isShareToken } from "@/lib/share-token";
 
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export default async function SharePage({
   const [{ data: messages }, { data: character }] = await Promise.all([
     admin
       .from("dm_messages")
-      .select("id, role, content")
+      .select("id, role, content, scene")
       .eq("campaign_id", campaign.id)
       .order("created_at", { ascending: true }),
     admin
@@ -88,6 +89,7 @@ export default async function SharePage({
               </li>
             ) : (
               <li key={m.id}>
+                {m.scene && <SceneCard scene={m.scene as DmScene} />}
                 <div className="relative rounded-2xl border border-[var(--border)] bg-[#1a1410]/40 px-5 py-4 overflow-hidden">
                   <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
                   <MarkdownAnswer text={m.content} />
