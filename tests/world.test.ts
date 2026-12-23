@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeTimeOfDay, formatTime, worldStateForPrompt } from "../lib/world";
 import type { DmWorld } from "../lib/db";
+import { activeFirst } from "../components/world-panel";
 
 const base: DmWorld = {
   time_minutes: 8 * 60 + 5,
@@ -126,4 +127,17 @@ test("worldStateForPrompt gives the DM its own notes on people and places", () =
   assert.match(out, /- Old Mill: a ruin \[DM notes: Spies for the baron\.\]/);
   assert.match(out, /yours alone/);
   for (const empty of [null, " "]) assert.doesNotMatch(world(empty), /DM notes/);
+});
+
+test("the panel lists a long-running quest before errands finished since", () => {
+  const q = (name: string, status: string) => ({ name, status }) as DmWorld["quests"][number];
+  const quests = [q("Errand 2", "completed"), q("Rescue Mira", "active"), q("Errand 1", "failed"), q("The Drowned Bell", "active")];
+  assert.deepEqual(activeFirst(quests).map((x) => x.name), ["Rescue Mira", "The Drowned Bell", "Errand 2", "Errand 1"]);
+});
+
+test("the DM is sent the 12 newest lore facts, however many the panel shows", () => {
+  const lore = Array.from({ length: 30 }, (_, i) => ({ id: i, campaign_id: "c", fact: `fact ${i}.`, created_at: "" })) as DmWorld["lore"];
+  const prompt = worldStateForPrompt({ ...base, lore });
+  assert.equal(prompt.match(/^- fact \d+\./gm)?.length, 12);
+  assert.ok(prompt.includes("fact 0.") && !prompt.includes("fact 12."));
 });
