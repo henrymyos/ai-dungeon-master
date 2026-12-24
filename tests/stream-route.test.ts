@@ -245,10 +245,47 @@ test("the reply is handed over before its picture is drawn, and the picture is s
   // Would hang here if the reply still waited for the picture.
   while (!body.includes('"type":"done"')) body += new TextDecoder().decode((await reader.read()).value);
   assert.doesNotMatch(body, /set_scene/);
+  // A quick next turn reads the place and mood from the row, so they can't wait for the picture.
+  for (let i = 0; i < 100 && !patched.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(patched.length, 1, "the scene is saved while its picture is drawn");
   drawing();
   for (let r = await reader.read(); !r.done; r = await reader.read()) body += new TextDecoder().decode(r.value);
   assert.match(body, /set_scene/);
   assert.equal(patched.length, 1);
   assert.match(patched[0].url, /id=eq\.7/);
   assert.equal(JSON.parse(patched[0].body).scene.location, "Keep");
+});
+
+test("a reply saved while its set_scene picture is drawn already has the place and mood", async (t) => {
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  let calls = 0;
+  let drawing = () => {};
+  const drawn = new Promise<void>((r) => (drawing = r));
+  const saved: { role: string; scene?: typeof scene & { image_url: string } }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages")) return sse(calls++ === 0 ? sceneCall : [...text("The gate opens."), ...end]);
+    if (url.includes("/storage/")) {
+      await drawn;
+      return Response.json([]);
+    }
+    if (init?.method === "POST" && url.includes("dm_messages")) {
+      saved.push(JSON.parse(String(init.body)));
+      if (saved.length === 2) drawing();
+    }
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 7 }) : []);
+  });
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  await res.text();
+  assert.equal(calls, 2, "the scene isn't described a second time");
+  assert.equal(saved[1].scene?.location, "Keep");
+  assert.equal(saved[1].scene?.mood, "tense");
+  assert.match(saved[1].scene?.image_url ?? "", /^https:/, "a reload meanwhile has a picture to show");
 });
