@@ -18,7 +18,6 @@ import {
   cancelSpeech,
   isTtsAvailable,
   isTtsEnabled,
-  primeSpeech,
   setTtsEnabled,
   speak,
 } from "@/lib/speech";
@@ -255,12 +254,7 @@ export function DmChat({
     const action = (forcedAction ?? input).trim();
     if (!action || busy || pendingRef.current || !campaignId) return;
 
-    // Chrome restricts speechSynthesis to a recent user gesture. Send is
-    // triggered by either a click or Enter — both qualify — so queue a
-    // silent utterance synchronously here. Without this, the speak()
-    // that fires several seconds later (after streaming completes) can
-    // be silently dropped on Chrome.
-    primeSpeech();
+    sfx.wake();
 
     const userId = `u-${Date.now()}`;
     const dmId = `a-${Date.now()}`;

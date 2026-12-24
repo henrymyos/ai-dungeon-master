@@ -1,5 +1,6 @@
 "use client";
 
+import { followPage } from "@/lib/audio-wake";
 import type { SceneMood } from "@/lib/tools";
 
 /**
@@ -55,6 +56,7 @@ class AmbientEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private current: LiveBed | null = null;
   private muted = false;
+  private sync = () => {};
 
   private ensureContext() {
     if (this.ctx) return this.ctx;
@@ -69,6 +71,7 @@ class AmbientEngine {
     this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
     this.master.connect(this.ctx.destination);
     this.noiseBuffer = this.buildNoiseBuffer(this.ctx);
+    this.sync = followPage(this.ctx, () => !!this.current);
     return this.ctx;
   }
 
@@ -172,12 +175,7 @@ class AmbientEngine {
     if (!this.isEnabled()) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === "suspended") {
-      // Autoplay policy — we can only resume after a user gesture. The
-      // toggle button click satisfies that; later setMood calls just work.
-      void ctx.resume();
-    }
-    if (this.current?.mood === mood) return;
+    if (this.current?.mood === mood) return this.sync();
 
     const cfg = MOODS[mood];
     const next = this.buildBed(mood);
@@ -191,6 +189,7 @@ class AmbientEngine {
       setTimeout(() => old.cleanup(), 2700);
     }
     this.current = next;
+    this.sync();
   }
 
   stop() {

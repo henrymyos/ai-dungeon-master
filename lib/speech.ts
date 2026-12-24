@@ -8,10 +8,9 @@
  *     We re-read on the `voiceschanged` event.
  *   - The engine silently pauses after ~15s of utterance; call .resume()
  *     defensively before each speak.
- *   - speechSynthesis.speak() needs to ride a user gesture for the very
- *     first utterance after page load on autoplay-restricted setups.
- *     primeSpeech() queues a silent utterance synchronously inside the
- *     submit handler to satisfy that requirement.
+ *   - The first utterance after a page load may need a user gesture. Don't
+ *     queue a silent one to get it: at volume 0 macOS Chrome stays stuck in
+ *     "speaking" and drops the real one. The speaker toggle's tap is enough.
  */
 
 const STORAGE_KEY = "dm_tts_enabled";
@@ -99,18 +98,6 @@ export function cancelSpeech() {
   if (!isTtsAvailable()) return;
   clearTimeout(waiting);
   window.speechSynthesis.cancel();
-}
-
-/**
- * No-op kept for source compatibility. Previously queued a silent
- * utterance to satisfy Chrome's autoplay policy, but on macOS Chrome
- * a volume-0 utterance gets stuck in a phantom "speaking" state forever
- * — which then poisons the real speak() call a few seconds later. The
- * speaker-toggle click is itself a user gesture and is enough to unlock
- * the engine for the session.
- */
-export function primeSpeech() {
-  // intentionally empty
 }
 
 /** Narration is rendered as GFM, so drop its syntax before the voice reads "asterisk" or "greater than" aloud. */
@@ -225,7 +212,6 @@ if (typeof window !== "undefined") {
     voices: () => _voices,
     enabled: isTtsEnabled,
     speak,
-    primeSpeech,
     state: () => ({
       speaking: window.speechSynthesis.speaking,
       pending: window.speechSynthesis.pending,
