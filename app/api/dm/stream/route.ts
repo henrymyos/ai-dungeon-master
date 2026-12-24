@@ -202,6 +202,7 @@ export async function POST(req: Request) {
           .catch((e) => console.warn("scene failed", e));
       };
       const maxIterations = 6;
+      let mustNarrate = false;
       for (let i = 0; i < maxIterations; i++) {
         const stream = client.messages.stream({
           model: DM_MODEL,
@@ -215,7 +216,7 @@ export async function POST(req: Request) {
           system,
           tools: DM_TOOLS,
           // No round is left to answer a tool call on the last pass, so it must narrate.
-          ...(i === maxIterations - 1 ? { tool_choice: { type: "none" as const } } : {}),
+          ...(mustNarrate || i === maxIterations - 1 ? { tool_choice: { type: "none" as const } } : {}),
           messages,
         });
         accumulatedText = await streamText(stream, accumulatedText, (text) =>
@@ -230,7 +231,14 @@ export async function POST(req: Request) {
         totals.cache_creation_tokens +=
           resp.usage.cache_creation_input_tokens ?? 0;
 
-        if (resp.stop_reason !== "tool_use") break;
+        if (resp.stop_reason !== "tool_use") {
+          if (i === 0 || mustNarrate || accumulatedText.trim()) break;
+          // Tools ran but no story came. Their HP and item changes are saved and a
+          // Retry doesn't undo them, so ask for the words instead of failing the turn.
+          mustNarrate = true;
+          messages.push({ role: "user", content: "[Narrate what just happened to the player.]" });
+          continue;
+        }
 
         const toolUseBlocks = resp.content.filter(
           (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",

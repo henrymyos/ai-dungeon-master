@@ -86,3 +86,45 @@ test("a turn the DM declines without a word is an error, not silence", async (t)
   assert.doesNotMatch(body, /"type":"done"/);
   assert.equal(saved.length, 1, "only the player's turn is saved");
 });
+
+test("a turn whose tools ran but came back without a word is narrated, not failed", async (t) => {
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  const asked: { tool_choice?: { type: string }; messages: { role: string }[] }[] = [];
+  const saved: string[] = [];
+  const wordless = [
+    sceneCall[0],
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } } as { type: string },
+    { type: "message_stop" },
+  ];
+  const words = [
+    sceneCall[0],
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "The gate groans open." } },
+    { type: "content_block_stop", index: 0 },
+    ...wordless.slice(1),
+  ] as { type: string }[];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages")) {
+      asked.push(JSON.parse(String(init?.body)));
+      return sse([sceneCall, wordless, words][asked.length - 1]);
+    }
+    if (init?.method === "POST" && url.includes("dm_messages")) saved.push(String(init.body));
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 1 }) : []);
+  });
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  const body = await res.text();
+  assert.doesNotMatch(body, /"type":"error"/);
+  assert.match(body, /"type":"done"/);
+  assert.equal(asked.length, 3);
+  assert.equal(asked[2].tool_choice?.type, "none", "the extra round can't change anything else");
+  assert.equal(saved.length, 2);
+  assert.match(saved[1], /The gate groans open/);
+});
