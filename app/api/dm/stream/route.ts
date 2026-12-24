@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { z } from "zod";
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { AnthropicError } from "@anthropic-ai/sdk";
 import {
   anthropic,
   buildStaticSystemPrompt,
@@ -400,9 +400,13 @@ export async function POST(req: Request) {
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;
+      console.error("Turn failed.", err);
       send({
         type: "error",
-        message: err instanceof Error ? err.message : "DM call failed.",
+        // Claude's own errors are for us (codes, request ids, billing), not for the player.
+        message: err instanceof Error && !(err instanceof AnthropicError)
+          ? err.message
+          : "The DM can't be reached right now. Your turn is saved: tap Retry in a minute.",
       });
     }
   });

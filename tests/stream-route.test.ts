@@ -57,6 +57,9 @@ test("a picture still being drawn when the DM call fails reaches the player", as
     events.filter((e) => e.type !== "title").map((e) => e.event?.kind ?? e.type),
     ["set_scene", "error"],
   );
+  const shown = events.find((e) => e.type === "error").message;
+  assert.match(shown, /tap Retry/);
+  assert.doesNotMatch(shown, /nope|400/);
 });
 
 test("a turn the DM declines without a word is an error, not silence", async (t) => {
