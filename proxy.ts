@@ -14,10 +14,15 @@ function uuidv4(): string {
  * each browser sees its own campaigns without forcing a sign-in.
  */
 export function proxy(req: NextRequest) {
-  // A malformed cookie is replaced, or every API call would fail with it.
-  if (isVisitorId(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
+  const current = req.cookies.get(COOKIE)?.value;
+  const known = isVisitorId(current);
+  if (known && req.nextUrl.pathname.startsWith("/api/")) return NextResponse.next();
 
-  const id = uuidv4();
+  // Opening a page restarts the year: the cookie is the only key to someone's
+  // adventures, and without this it ran out a year after the first visit, even
+  // for a player who came every day. A malformed one is replaced, or every API
+  // call would fail with it.
+  const id = known ? current : uuidv4();
   // Also hand the new id to this request, so its route handler sees it now.
   req.cookies.set(COOKIE, id);
   const res = NextResponse.next({ request: { headers: req.headers } });
