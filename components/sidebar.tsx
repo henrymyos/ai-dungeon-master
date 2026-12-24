@@ -16,6 +16,7 @@ import {
   type NewAdventurePayload,
 } from "@/components/new-adventure-form";
 import { formatCost } from "@/lib/pricing";
+import { useBack } from "@/lib/use-back";
 
 type UsageSummary = {
   turns: number;
@@ -61,6 +62,8 @@ export function Sidebar({
 }: Props) {
   const [pendingDelete, setPendingDelete] = useState<CampaignListItem | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+
+  useBack(open, onClose);
 
   async function confirmDelete() {
     if (!pendingDelete) return;
