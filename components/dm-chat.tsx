@@ -956,7 +956,7 @@ function CinematicView({
                 }}
                 rows={2}
                 className="w-full resize-none bg-zinc-900/50 border border-[var(--border)]
-                           rounded-md px-2.5 py-1.5 text-sm text-zinc-100 outline-none
+                           rounded-md px-2.5 py-1.5 text-sm max-sm:text-base text-zinc-100 outline-none
                            focus:border-[var(--accent)]/50"
               />
               <div className="flex items-center justify-end gap-2 text-xs">
