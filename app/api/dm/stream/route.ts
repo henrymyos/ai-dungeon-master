@@ -329,7 +329,7 @@ export async function POST(req: Request) {
       }
 
       // Declined or cut off before a word was written: say so, or the turn ends in silence.
-      if (!accumulatedText.trim()) throw new Error("The DM had no answer to that. Retry, or word it another way.");
+      if (!accumulatedText.trim()) throw new Error("The DM had no answer to that. Try again, or word it another way.");
 
       const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
         campaign_id: campaignId,
