@@ -1,5 +1,7 @@
 "use client";
 
+import { followPage } from "@/lib/audio-wake";
+
 /**
  * Procedural one-shot sound effects fired in response to tool events.
  * All synthesized live via Web Audio — no asset files. Shares no state
@@ -25,6 +27,7 @@ class SfxEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private muted = false;
+  private sync = () => {};
 
   constructor() {
     if (typeof window !== "undefined") {
@@ -41,6 +44,7 @@ class SfxEngine {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.35;
     this.master.connect(this.ctx.destination);
+    this.sync = followPage(this.ctx, () => !this.muted);
     return this.ctx;
   }
 
@@ -56,11 +60,18 @@ class SfxEngine {
     if (this.master) this.master.gain.value = on ? 0.35 : 0;
   }
 
+  /** Call from the tap that starts a turn: the turn's sounds come seconds later,
+   *  too late for an iPhone to let a new context play. */
+  wake() {
+    if (!this.muted && this.ensure()) this.sync();
+  }
+
   play(kind: SfxKind) {
     if (this.muted) return;
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    // Asleep (hidden page, or no tap yet): skip it, or it would sound at the next tap.
+    if (ctx.state !== "running") return;
 
     switch (kind) {
       case "dice":

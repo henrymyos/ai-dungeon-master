@@ -60,3 +60,25 @@ test("a fade starts from the level playing now", async () => {
   fadeTo(param as unknown as AudioParam, 0, 100, 2.5);
   assert.deepEqual(calls, [["cancel", 100], ["set", 0.8, 100], ["ramp", 0, 102.5]]);
 });
+
+test("sound wakes on a tap or on coming back, sleeps while the page is hidden", async () => {
+  const { followPage } = await import("../lib/audio-wake");
+  const on = new Map<string, () => void>();
+  const page = { hidden: false, addEventListener: (k: string, f: () => void) => void on.set(k, f) };
+  Object.assign(globalThis, { document: page });
+  Object.assign(window, { addEventListener: page.addEventListener });
+  const ctx = { state: "suspended", resume: async () => void (ctx.state = "running"), suspend: async () => void (ctx.state = "suspended") };
+  let wanted = false;
+  followPage(ctx as unknown as AudioContext, () => wanted);
+  on.get("click")!();
+  assert.equal(ctx.state, "suspended"); // nothing to play: stay asleep
+  wanted = true;
+  on.get("click")!();
+  assert.equal(ctx.state, "running");
+  page.hidden = true;
+  on.get("visibilitychange")!();
+  assert.equal(ctx.state, "suspended");
+  page.hidden = false;
+  on.get("visibilitychange")!();
+  assert.equal(ctx.state, "running");
+});
