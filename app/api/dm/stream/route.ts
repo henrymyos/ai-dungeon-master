@@ -16,7 +16,7 @@ import { loadWorld } from "@/lib/world";
 import { getUserId } from "@/lib/user";
 import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
-import { generateScene } from "@/lib/imagegen";
+import { fallbackImage, generateScene } from "@/lib/imagegen";
 import { sseStream } from "@/lib/sse";
 import { streamText } from "@/lib/turn-text";
 
@@ -200,11 +200,14 @@ export async function POST(req: Request) {
         };
       const drawScene = (scene: SceneEvent) => {
         const image = generateScene(scene.image_prompt, campaignId);
+        // Known before it is drawn, so the reply can be saved with its place and mood.
+        const drawn = { ...scene, image_url: fallbackImage(scene.image_prompt) };
+        lastScene = drawn;
         // Chained, so two scenes in one turn still arrive in order.
         scenes = Promise.all([image, scenes])
           .then(([image_url]) => {
-            lastScene = { ...scene, image_url };
-            send({ type: "tool", event: lastScene });
+            drawn.image_url = image_url;
+            send({ type: "tool", event: drawn });
           })
           .catch((e) => console.warn("scene failed", e));
       };
@@ -337,6 +340,7 @@ export async function POST(req: Request) {
       // The reply is saved and handed over before its picture is drawn: waiting for
       // it kept the message box locked for seconds after the last word.
       const sceneAtSave = sceneRow();
+      let savedImage = sceneAtSave?.image_url;
       const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
         campaign_id: campaignId,
         role: "assistant",
@@ -349,6 +353,15 @@ export async function POST(req: Request) {
       }).select("id").single();
       // Tell the player now; otherwise the reply vanishes on reload.
       if (saveErr) throw new Error("The DM's reply couldn't be saved.");
+
+      const saveScene = async () => {
+        const scene = sceneRow();
+        if (!scene || scene.image_url === savedImage) return;
+        savedImage = scene.image_url;
+        // No row matches when the turn was undone in the meantime.
+        const { error } = await admin.from("dm_messages").update({ scene }).eq("id", saved.id);
+        if (error) console.warn("scene not saved", error.message);
+      };
 
       send({ type: "usage", usage: totals });
       // The id lets the player branch from this reply without a reload.
@@ -382,19 +395,10 @@ export async function POST(req: Request) {
             lastMood: priorScene?.mood ?? null,
           });
           if (spec) {
-            const image_url = await generateScene(
-              spec.image_prompt,
-              campaignId,
-            );
-            const synth: SceneEvent = {
-              kind: "set_scene",
-              location: spec.location,
-              mood: spec.mood,
-              image_prompt: spec.image_prompt,
-              image_url,
-            };
-            lastScene = synth;
-            send({ type: "tool", event: synth });
+            drawScene({ kind: "set_scene", ...spec, image_url: "" });
+            // Before the picture is done: a quick next turn reads its place and mood from here.
+            await saveScene();
+            await scenes;
           }
         } catch (e) {
           // Non-fatal — narration still lands, just without a fresh image.
@@ -402,12 +406,7 @@ export async function POST(req: Request) {
         }
       }
 
-      // No row matches when the turn was undone in the meantime.
-      const scene = sceneRow();
-      if (scene && scene.image_url !== sceneAtSave?.image_url) {
-        const { error } = await admin.from("dm_messages").update({ scene }).eq("id", saved.id);
-        if (error) console.warn("scene not saved", error.message);
-      }
+      await saveScene();
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;

@@ -8,7 +8,8 @@ const HEIGHT = 432;
 const STYLE_SUFFIX =
   ", dark fantasy concept art, painterly, atmospheric, cinematic lighting, no text, no watermark";
 
-function pollinationsFallback(prompt: string): string {
+/** An address that draws the scene when it is opened: slow, but known right away. */
+export function fallbackImage(prompt: string): string {
   const styled = prompt + STYLE_SUFFIX;
   const seed = Number.parseInt(hashPrompt(prompt), 36) % 1_000_000;
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(styled)}?width=${WIDTH}&height=${HEIGHT}&model=flux&nologo=true&private=true&seed=${seed}`;
@@ -52,10 +53,10 @@ export async function generateScene(
     // Non-fatal; carry on.
   }
 
-  if (!apiKey) return pollinationsFallback(prompt);
+  if (!apiKey) return fallbackImage(prompt);
 
   // 2. Generate via Together, 3. copy it to Storage so the URL is permanent.
   const tempUrl = await togetherImage(apiKey, prompt + STYLE_SUFFIX, WIDTH, HEIGHT, "Scene");
-  if (!tempUrl) return pollinationsFallback(prompt);
+  if (!tempUrl) return fallbackImage(prompt);
   return (await storeImage(bucket, path, tempUrl, "Scene")) ?? tempUrl;
 }
