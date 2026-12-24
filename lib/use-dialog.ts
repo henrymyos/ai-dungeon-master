@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from "react";
+import { useBack } from "@/lib/use-back";
 
 /** Keyboard behavior for a role="dialog" element; put the returned ref on it. Focus moves to its
- *  [data-autofocus] child, Tab stays inside, Escape closes, and closing gives focus back to the opener. */
+ *  [data-autofocus] child, Tab stays inside, Escape (or Android's Back) closes, and closing gives focus back to the opener. */
 export function useDialog(open: boolean, onClose?: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  useBack(open && !!onClose, onClose);
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape") return onClose?.();
     const box = ref.current;
