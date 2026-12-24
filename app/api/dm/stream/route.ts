@@ -191,6 +191,13 @@ export async function POST(req: Request) {
 
       let accumulatedText = "";
       let lastScene: SceneEvent | null = null;
+      const sceneRow = () =>
+        lastScene && {
+          location: lastScene.location,
+          mood: lastScene.mood,
+          image_prompt: lastScene.image_prompt,
+          image_url: lastScene.image_url,
+        };
       const drawScene = (scene: SceneEvent) => {
         const image = generateScene(scene.image_prompt, campaignId);
         // Chained, so two scenes in one turn still arrive in order.
@@ -305,6 +312,48 @@ export async function POST(req: Request) {
         messages.push({ role: "user", content: toolResultContent });
       }
 
+      // After Stop the player may already have rewound or replaced this turn;
+      // a late reply would then land under the wrong action.
+      if (gone()) {
+        const { data: latest } = await admin
+          .from("dm_messages")
+          .select("id")
+          .eq("campaign_id", campaignId)
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latest?.id !== turn.id) return;
+      }
+
+      const narration = accumulatedText.trim();
+      // Declined or cut off before a word was written: say so, or the turn ends in silence.
+      if (!narration) {
+        if (!changed) throw new Error("The DM had no answer to that. Try again, or word it another way.");
+        // Not as an error once something changed: its Retry would apply the change again.
+        accumulatedText = "*The DM lost the words for this moment, but what happened still counts. What do you do next?*";
+        send({ type: "token", text: accumulatedText });
+      }
+
+      // The reply is saved and handed over before its picture is drawn: waiting for
+      // it kept the message box locked for seconds after the last word.
+      const sceneAtSave = sceneRow();
+      const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
+        campaign_id: campaignId,
+        role: "assistant",
+        content: accumulatedText,
+        scene: sceneAtSave,
+        input_tokens: totals.input_tokens,
+        output_tokens: totals.output_tokens,
+        cache_read_tokens: totals.cache_read_tokens,
+        cache_creation_tokens: totals.cache_creation_tokens,
+      }).select("id").single();
+      // Tell the player now; otherwise the reply vanishes on reload.
+      if (saveErr) throw new Error("The DM's reply couldn't be saved.");
+
+      send({ type: "usage", usage: totals });
+      // The id lets the player branch from this reply without a reload.
+      send({ type: "done", id: saved.id });
+
       await scenes;
 
       // Fallback: if the DM didn't explicitly call set_scene this turn,
@@ -313,7 +362,7 @@ export async function POST(req: Request) {
       // as continuity context so dialogue-only turns don't randomly
       // teleport the camera. Skipped when the player has left: nobody is
       // waiting for an extra illustration.
-      if (!gone() && !lastScene && accumulatedText.trim().length > 0) {
+      if (!gone() && !sceneRow() && narration) {
         try {
           const { data: prior } = await admin
             .from("dm_messages")
@@ -328,7 +377,7 @@ export async function POST(req: Request) {
               location?: string;
               mood?: string;
             } | null) ?? null;
-          const spec = await sceneFromNarration(accumulatedText, {
+          const spec = await sceneFromNarration(narration, {
             lastLocation: priorScene?.location ?? null,
             lastMood: priorScene?.mood ?? null,
           });
@@ -353,50 +402,12 @@ export async function POST(req: Request) {
         }
       }
 
-      // After Stop the player may already have rewound or replaced this turn;
-      // a late reply would then land under the wrong action.
-      if (gone()) {
-        const { data: latest } = await admin
-          .from("dm_messages")
-          .select("id")
-          .eq("campaign_id", campaignId)
-          .order("id", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (latest?.id !== turn.id) return;
+      // No row matches when the turn was undone in the meantime.
+      const scene = sceneRow();
+      if (scene && scene.image_url !== sceneAtSave?.image_url) {
+        const { error } = await admin.from("dm_messages").update({ scene }).eq("id", saved.id);
+        if (error) console.warn("scene not saved", error.message);
       }
-
-      // Declined or cut off before a word was written: say so, or the turn ends in silence.
-      if (!accumulatedText.trim()) {
-        if (!changed) throw new Error("The DM had no answer to that. Try again, or word it another way.");
-        // Not as an error once something changed: its Retry would apply the change again.
-        accumulatedText = "*The DM lost the words for this moment, but what happened still counts. What do you do next?*";
-        send({ type: "token", text: accumulatedText });
-      }
-
-      const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
-        campaign_id: campaignId,
-        role: "assistant",
-        content: accumulatedText,
-        scene: lastScene
-          ? {
-              location: lastScene.location,
-              mood: lastScene.mood,
-              image_prompt: lastScene.image_prompt,
-              image_url: lastScene.image_url,
-            }
-          : null,
-        input_tokens: totals.input_tokens,
-        output_tokens: totals.output_tokens,
-        cache_read_tokens: totals.cache_read_tokens,
-        cache_creation_tokens: totals.cache_creation_tokens,
-      }).select("id").single();
-      // Tell the player now; otherwise the reply vanishes on reload.
-      if (saveErr) throw new Error("The DM's reply couldn't be saved.");
-
-      send({ type: "usage", usage: totals });
-      // The id lets the player branch from this reply without a reload.
-      send({ type: "done", id: saved.id });
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;

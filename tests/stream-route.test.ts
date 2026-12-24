@@ -212,3 +212,43 @@ test("a call that breaks on the last round is still asked again", async (t) => {
   assert.match(body, /"type":"done"/);
   assert.match(saved[1], /The gate +opens\./);
 });
+
+test("the reply is handed over before its picture is drawn, and the picture is saved to it", async (t) => {
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  let calls = 0;
+  let drawing = () => {};
+  const drawn = new Promise<void>((r) => (drawing = r));
+  const patched: { url: string; body: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages")) {
+      if (calls++ === 0) return sse([...text("The gate opens."), ...end]);
+      return Response.json({ id: "m", type: "message", role: "assistant", content: [{ type: "text", text: JSON.stringify(scene) }], usage: {} });
+    }
+    if (url.includes("/storage/")) {
+      await drawn;
+      return Response.json([]);
+    }
+    if (init?.method === "PATCH" && url.includes("dm_messages")) patched.push({ url, body: String(init.body) });
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 7 }) : []);
+  });
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  const reader = res.body!.getReader();
+  let body = "";
+  // Would hang here if the reply still waited for the picture.
+  while (!body.includes('"type":"done"')) body += new TextDecoder().decode((await reader.read()).value);
+  assert.doesNotMatch(body, /set_scene/);
+  drawing();
+  for (let r = await reader.read(); !r.done; r = await reader.read()) body += new TextDecoder().decode(r.value);
+  assert.match(body, /set_scene/);
+  assert.equal(patched.length, 1);
+  assert.match(patched[0].url, /id=eq\.7/);
+  assert.equal(JSON.parse(patched[0].body).scene.location, "Keep");
+});
