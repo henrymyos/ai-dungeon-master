@@ -1346,6 +1346,7 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
           : "📜";
     tone = event.status === "completed" ? "good" : event.status === "failed" ? "bad" : "default";
     title = `${event.name} — ${event.status}`;
+    if (event.skill) detail = `${event.skill.name} is now +${event.skill.level}`;
   } else if (event.kind === "advance_arc") {
     glyph = "🎭";
     title = `Story beat ${event.new_beat}/${event.total_beats}${event.beat_title ? ` — ${event.beat_title}` : ""}`;

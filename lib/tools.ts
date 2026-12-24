@@ -4,6 +4,7 @@ import {
   type InventoryItem,
   type NpcAttitude,
   type QuestStatus,
+  type Skill,
   type StatusKind,
 } from "@/lib/db";
 import { refreshPortraitInBackground } from "@/lib/portrait";
@@ -98,6 +99,8 @@ export type ToolEvent =
       kind: "update_quest_status";
       name: string;
       status: QuestStatus;
+      /** The skill a finished quest raised, at its new level. */
+      skill?: Skill;
     }
   | {
       kind: "advance_arc";
@@ -128,6 +131,16 @@ export function pickByName<T extends { name: string }>(
  *  leaves the row as it was for good; with the real names the DM can retry. */
 function notFound(what: string, name: string, rows: { name: string }[] | null) {
   return new Error(`There is no ${what} "${name}". Existing: ${rows?.map((r) => r.name).join(", ") || "none"}.`);
+}
+
+const MAX_SKILL = 5;
+
+/** The skills after one goes up a level, or a new one starts at 1; null when it can't rise. */
+export function trainSkill(skills: Skill[], name: string): { skills: Skill[]; skill: Skill } | null {
+  const known = pickByName(skills, name);
+  if (known && known.level >= MAX_SKILL) return null;
+  const skill = { name: known?.name ?? name, level: (known?.level ?? 0) + 1 };
+  return { skill, skills: known ? skills.map((s) => (s === known ? skill : s)) : [...skills, skill] };
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -778,7 +791,7 @@ export async function executeTool(
       const admin = db();
       const { data: matches } = await admin
         .from("dm_quests")
-        .select("id, name")
+        .select("id, name, status")
         .eq("campaign_id", campaignId)
         .throwOnError();
       const existing = pickByName(matches, qName);
@@ -792,7 +805,24 @@ export async function executeTool(
         })
         .eq("id", existing.id)
         .throwOnError();
-      return { kind: "update_quest_status", name: existing.name, status };
+      // Only as it goes from open to done: a Retry marks the same quest done again.
+      const skillName = typeof args.skill === "string" ? args.skill.trim().slice(0, 40) : "";
+      if (!skillName || status !== "completed" || existing.status !== "active")
+        return { kind: "update_quest_status", name: existing.name, status };
+      const { data: ch } = await admin
+        .from("dm_characters")
+        .select("skills")
+        .eq("campaign_id", campaignId)
+        .single()
+        .throwOnError();
+      const trained = trainSkill((ch.skills as Skill[]) ?? [], skillName);
+      if (trained)
+        await admin
+          .from("dm_characters")
+          .update({ skills: trained.skills, updated_at: new Date().toISOString() })
+          .eq("campaign_id", campaignId)
+          .throwOnError();
+      return { kind: "update_quest_status", name: existing.name, status, skill: trained?.skill };
     }
     case "advance_arc": {
       const note = typeof args.note === "string" ? args.note : null;
