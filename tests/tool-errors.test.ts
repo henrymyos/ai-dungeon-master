@@ -135,3 +135,25 @@ test("finishing a quest raises a skill once, not again when a Retry finishes it 
     assert.equal(bodies.some((b) => b.includes("skills")), wrote);
   }
 });
+
+for (const broken of ["GET", "PATCH"]) {
+  test(`a failed skill ${broken} leaves the quest open, so finishing it again still pays`, async (t) => {
+    const questWrites: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (String(url).includes("dm_quests")) {
+        if (method === "PATCH") questWrites.push(String(init?.body));
+        return Response.json([{ id: 1, name: "Find the Lost Sword", status: "active" }]);
+      }
+      return method === broken ? failed() : Response.json({ skills: [{ name: "Stealth", level: 3 }] });
+    });
+    await assert.rejects(
+      executeTool(
+        "update_quest_status",
+        { name: "Find the Lost Sword", status: "completed", skill: "stealth" },
+        "11111111-1111-4111-8111-111111111111",
+      ),
+    );
+    assert.deepEqual(questWrites, []);
+  });
+}
