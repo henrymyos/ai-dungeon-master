@@ -16,18 +16,11 @@ import {
 const RECENT_LORE_LIMIT = 12;
 const CLOSED_QUEST_LIMIT = 8;
 
+/** Throws when a read fails: a world with gaps would make the DM forget people, a fight or a wound. */
 export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
   const admin = db();
 
-  const [
-    { data: campaign },
-    { data: npcs },
-    { data: locations },
-    { data: lore },
-    { data: character },
-    { data: encounter },
-    { data: quests },
-  ] = await Promise.all([
+  const reads = await Promise.all([
     admin
       .from("dm_campaigns")
       .select("time_minutes, day_count, weather, story_arc, current_beat")
@@ -69,6 +62,18 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
       .eq("campaign_id", campaignId)
       .order("updated_at", { ascending: false }),
   ]);
+  // PGRST116 is a single row that isn't there, not a failed read.
+  const failed = reads.find((r) => r.error && r.error.code !== "PGRST116");
+  if (failed) throw failed.error;
+  const [
+    { data: campaign },
+    { data: npcs },
+    { data: locations },
+    { data: lore },
+    { data: character },
+    { data: encounter },
+    { data: quests },
+  ] = reads;
   if (!campaign) return null;
 
   // Statuses and enemies only depend on the batch above, not on each other:
@@ -82,6 +87,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
           )
           .eq("character_id", character.id)
           .order("created_at", { ascending: true })
+          .throwOnError()
           .then((r) => r.data)
       : null,
     encounter
@@ -93,6 +99,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
           .eq("encounter_id", encounter.id)
           .order("created_at", { ascending: true })
           .order("name") // One insert gives them all the same time.
+          .throwOnError()
           .then((r) => r.data)
       : null,
   ]);

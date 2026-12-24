@@ -33,6 +33,16 @@ const Body = z.object({
   action: z.string().trim().min(1).max(2000),
 });
 
+const storyUnread = () =>
+  new Response(JSON.stringify({ error: "Couldn't read the story so far. Try again." }), {
+    status: 500,
+    headers: { "Content-Type": "application/json" },
+  });
+const unread = (e: unknown) => {
+  console.error("Couldn't read the story so far.", e);
+  return null;
+};
+
 export async function POST(req: Request) {
   const userId = await getUserId();
   const rl = checkVisitorRate("stream", userId, req.headers, STREAM_LIMIT, STREAM_WINDOW_MS);
@@ -69,7 +79,7 @@ export async function POST(req: Request) {
 
   // Character sheet for system context, and prior user turns for the title
   // heuristic: independent reads, so one round trip instead of two.
-  const [{ data: charRow }, { count: priorUserCount }] = await Promise.all([
+  const [{ data: charRow, error: charErr }, { count: priorUserCount, error: countErr }] = await Promise.all([
     admin
       .from("dm_characters")
       .select(
@@ -83,6 +93,14 @@ export async function POST(req: Request) {
       .eq("campaign_id", campaignId)
       .eq("role", "user"),
   ]);
+  // Without them the DM would play a hero with no HP or items, and a failed count
+  // would rename the adventure after this turn.
+  // (PGRST116: there is no sheet, which isn't a failed read.)
+  const readErr = countErr ?? (charErr?.code === "PGRST116" ? null : charErr);
+  if (readErr) {
+    console.error("Couldn't read the character.", readErr);
+    return storyUnread();
+  }
   const character = (charRow ?? null) as DmCharacter | null;
 
   // Persist the player turn immediately.
@@ -124,19 +142,13 @@ export async function POST(req: Request) {
     loadDmContext(campaignId, {
       summary: campaign.summary,
       cursor: campaign.summary_through_message_id,
-    }).catch((e) => {
-      console.error("Couldn't read the story so far.", e);
-      return null;
-    }),
-    loadWorld(campaignId),
+    }).catch(unread),
+    loadWorld(campaignId).catch(unread),
   ]);
-  if (!context) {
+  if (!context || !world) {
     // The chat hands the text back on an error, so the saved turn has to go too.
     await admin.from("dm_messages").delete().eq("id", turn.id);
-    return new Response(JSON.stringify({ error: "Couldn't read the story so far. Try again." }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    return storyUnread();
   }
   const { recap, recent } = context;
 

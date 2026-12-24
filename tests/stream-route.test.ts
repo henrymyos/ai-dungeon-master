@@ -289,3 +289,29 @@ test("a reply saved while its set_scene picture is drawn already has the place a
   assert.equal(saved[1].scene?.mood, "tense");
   assert.match(saved[1].scene?.image_url ?? "", /^https:/, "a reload meanwhile has a picture to show");
 });
+
+for (const table of ["dm_characters", "dm_npcs", "dm_encounters", "dm_statuses"]) {
+  test(`a failed ${table} read stops the turn before Claude and leaves nothing behind`, async (t) => {
+    t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.includes(`/${table}`)) return Response.json({ message: "nope", code: "57014" }, { status: 400 });
+      const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+      return Response.json(one ? { id: 1 } : []);
+    });
+    const { POST } = await import("../app/api/dm/stream/route");
+    const res = await POST(
+      new Request("http://app.test/api/dm/stream", {
+        method: "POST",
+        body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+      }),
+    );
+    assert.equal(res.status, 500);
+    assert.match((await res.json()).error, /Couldn't read the story so far/);
+    assert.ok(!calls.some((c) => c.includes("/v1/messages")), "Claude isn't asked");
+    const turns = (m: string) => calls.filter((c) => c.startsWith(m) && c.includes("/dm_messages")).length;
+    assert.equal(turns("POST"), turns("DELETE"), "the saved turn is taken back");
+  });
+}
