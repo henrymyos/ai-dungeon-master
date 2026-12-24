@@ -1072,6 +1072,17 @@ function CinematicView({
             </div>
           )}
         </div>
+      ) : userAction && !busy && !editing ? (
+        // An error, Stop or a closed tab before the first word: Retry lives on the reply, and there is none.
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[#1a1410]/40 px-5 py-3 text-sm text-[var(--muted)]">
+          No reply from the DM yet.
+          <button
+            onClick={onRetry}
+            className="min-h-(--tap) shrink-0 rounded-full border border-[var(--accent)]/40 px-4 font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10"
+          >
+            Retry
+          </button>
+        </div>
       ) : null}
     </div>
   );
