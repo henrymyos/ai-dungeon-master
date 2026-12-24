@@ -235,15 +235,18 @@ export async function POST(req: Request) {
           // a second time. Ask once more instead, and settle for the words already written.
           if (!changed) throw e;
           console.warn("DM call failed after its tools ran", e);
-          if (failedOnce) {
-            if (accumulatedText.trim()) break;
-            throw e;
-          }
+          if (failedOnce) break;
           failedOnce = true;
+          i--; // The failed call doesn't use up a round, or the last one would never be asked again.
           const written = accumulatedText.slice(roundStart).trim();
           if (written) {
             messages.push({ role: "assistant", content: written });
             messages.push({ role: "user", content: "[Go on from exactly where you stopped.]" });
+            // Without it streamText starts the rest of the sentence as a new paragraph.
+            if (!/\s$/.test(accumulatedText)) {
+              accumulatedText += " ";
+              send({ type: "token", text: " " });
+            }
           }
           continue;
         }
@@ -364,7 +367,12 @@ export async function POST(req: Request) {
       }
 
       // Declined or cut off before a word was written: say so, or the turn ends in silence.
-      if (!accumulatedText.trim()) throw new Error("The DM had no answer to that. Try again, or word it another way.");
+      if (!accumulatedText.trim()) {
+        if (!changed) throw new Error("The DM had no answer to that. Try again, or word it another way.");
+        // Not as an error once something changed: its Retry would apply the change again.
+        accumulatedText = "*The DM lost the words for this moment, but what happened still counts. What do you do next?*";
+        send({ type: "token", text: accumulatedText });
+      }
 
       const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
         campaign_id: campaignId,
