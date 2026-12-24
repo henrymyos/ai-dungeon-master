@@ -58,3 +58,31 @@ test("a picture still being drawn when the DM call fails reaches the player", as
     ["set_scene", "error"],
   );
 });
+
+test("a turn the DM declines without a word is an error, not silence", async (t) => {
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  const saved: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages"))
+      return sse([
+        sceneCall[0],
+        { type: "message_delta", delta: { stop_reason: "refusal" }, usage: { output_tokens: 1 } } as { type: string },
+        { type: "message_stop" },
+      ]);
+    if (init?.method === "POST" && url.includes("dm_messages")) saved.push(String(init.body));
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 1 }) : []);
+  });
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  const body = await res.text();
+  assert.match(body, /"type":"error","message":"The DM had no answer/);
+  assert.doesNotMatch(body, /"type":"done"/);
+  assert.equal(saved.length, 1, "only the player's turn is saved");
+});
