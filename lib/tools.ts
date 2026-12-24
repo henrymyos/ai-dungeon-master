@@ -796,6 +796,25 @@ export async function executeTool(
         .throwOnError();
       const existing = pickByName(matches, qName);
       if (!existing) throw notFound("quest", qName, matches);
+      const skillName = typeof args.skill === "string" ? args.skill.trim().slice(0, 40) : "";
+      let trained: ReturnType<typeof trainSkill> = null;
+      // Only as it goes from open to done: a Retry marks the same quest done again.
+      // Skill first, quest last: a quest closed before a failed skill write would never pay it.
+      if (skillName && status === "completed" && existing.status === "active") {
+        const { data: ch } = await admin
+          .from("dm_characters")
+          .select("skills")
+          .eq("campaign_id", campaignId)
+          .single()
+          .throwOnError();
+        trained = trainSkill((ch.skills as Skill[]) ?? [], skillName);
+        if (trained)
+          await admin
+            .from("dm_characters")
+            .update({ skills: trained.skills, updated_at: new Date().toISOString() })
+            .eq("campaign_id", campaignId)
+            .throwOnError();
+      }
       await admin
         .from("dm_quests")
         .update({
@@ -805,24 +824,7 @@ export async function executeTool(
         })
         .eq("id", existing.id)
         .throwOnError();
-      // Only as it goes from open to done: a Retry marks the same quest done again.
-      const skillName = typeof args.skill === "string" ? args.skill.trim().slice(0, 40) : "";
-      if (!skillName || status !== "completed" || existing.status !== "active")
-        return { kind: "update_quest_status", name: existing.name, status };
-      const { data: ch } = await admin
-        .from("dm_characters")
-        .select("skills")
-        .eq("campaign_id", campaignId)
-        .single()
-        .throwOnError();
-      const trained = trainSkill((ch.skills as Skill[]) ?? [], skillName);
-      if (trained)
-        await admin
-          .from("dm_characters")
-          .update({ skills: trained.skills, updated_at: new Date().toISOString() })
-          .eq("campaign_id", campaignId)
-          .throwOnError();
-      return { kind: "update_quest_status", name: existing.name, status, skill: trained?.skill };
+      return { kind: "update_quest_status", name: existing.name, status, ...(trained && { skill: trained.skill }) };
     }
     case "advance_arc": {
       const note = typeof args.note === "string" ? args.note : null;
