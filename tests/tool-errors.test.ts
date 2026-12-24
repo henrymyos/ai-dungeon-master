@@ -157,3 +157,11 @@ for (const broken of ["GET", "PATCH"]) {
     assert.deepEqual(questWrites, []);
   });
 }
+
+test("a lore fact is written once, however often the DM records it", async (t) => {
+  for (const [rows, writes] of [[[], true], [[{ id: 7 }], false]] as const) {
+    const { methods, result } = await run(t, "record_lore", { fact: "The river runs 100% uphill." }, (m) => Response.json(m === "GET" ? rows : null));
+    assert.deepEqual(result, { kind: "record_lore", fact: "The river runs 100% uphill." });
+    assert.equal(methods.includes("POST"), writes, methods.join());
+  }
+});

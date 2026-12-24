@@ -522,6 +522,15 @@ export async function executeTool(
       const fact = String(args.fact ?? "").trim();
       if (!fact) throw new Error("Lore fact required");
       const admin = db();
+      // The DM only gets the newest facts: one told twice pushed another out for good.
+      const { data: known } = await admin
+        .from("dm_lore")
+        .select("id")
+        .eq("campaign_id", campaignId)
+        .ilike("fact", likeExact(fact))
+        .limit(1)
+        .throwOnError();
+      if (known?.length) return { kind: "record_lore", fact };
       await admin
         .from("dm_lore")
         .insert({ campaign_id: campaignId, fact })
@@ -768,7 +777,7 @@ export async function executeTool(
       if (existing) {
         await admin
           .from("dm_quests")
-          // The DM only sees active quests, so naming a closed one means it's back on.
+          // Naming a closed quest means it's back on.
           .update({ description, status: "active", updated_at: new Date().toISOString() })
           .eq("id", existing.id)
           .throwOnError();

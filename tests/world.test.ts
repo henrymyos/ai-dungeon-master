@@ -73,7 +73,7 @@ test("worldStateForPrompt skips an arc with no acts", () => {
   assert.doesNotMatch(worldStateForPrompt({ ...base, arc: { acts: [] } }), /HIDDEN DM NOTES/);
 });
 
-test("worldStateForPrompt lists only active quests and marks defeated enemies", () => {
+test("worldStateForPrompt keeps closed quests apart and marks defeated enemies", () => {
   const q = (name: string, status: DmWorld["quests"][number]["status"]) =>
     ({ name, description: `${name} desc`, status }) as DmWorld["quests"][number];
   const out = worldStateForPrompt({
@@ -89,7 +89,8 @@ test("worldStateForPrompt lists only active quests and marks defeated enemies", 
     } as unknown as DmWorld["encounter"],
   });
   assert.match(out, /- Find the cat: Find the cat desc/);
-  assert.doesNotMatch(out, /Old job/);
+  assert.doesNotMatch(out, /Old job desc/);
+  assert.match(out, /Closed quests \(.+\):\n- Old job \(completed\)\n/);
   assert.match(out, /Active encounter: Ambush\n/);
   assert.match(out, /· Goblin \(3\/7 HP\)\n/);
   assert.match(out, /· Wolf \(defeated\) — grey/);
@@ -140,4 +141,10 @@ test("the DM is sent the 12 newest lore facts, however many the panel shows", ()
   const prompt = worldStateForPrompt({ ...base, lore });
   assert.equal(prompt.match(/^- fact \d+\./gm)?.length, 12);
   assert.ok(prompt.includes("fact 0.") && !prompt.includes("fact 12."));
+});
+
+test("the DM is told about the 8 last closed quests, and nothing when none are", () => {
+  const quests = Array.from({ length: 12 }, (_, i) => ({ name: `job ${i}.`, description: "", status: "failed" })) as DmWorld["quests"];
+  assert.equal(worldStateForPrompt({ ...base, quests }).match(/- job \d+\. \(failed\)/g)?.length, 8);
+  assert.doesNotMatch(worldStateForPrompt(base), /quests/i);
 });

@@ -321,6 +321,8 @@ function PageInner() {
           return { ...prev, locations: next };
         }
         if (evt.kind === "record_lore") {
+          // The server keeps a fact it already has only once.
+          if (prev.lore.some((l) => l.fact.toLowerCase() === evt.fact.toLowerCase())) return prev;
           const now = new Date().toISOString();
           return {
             ...prev,
@@ -345,6 +347,7 @@ function PageInner() {
             next[existing] = {
               ...next[existing],
               description: evt.description,
+              status: "active", // a closed quest named again is back on
               updated_at: now,
             };
           } else {

@@ -14,6 +14,7 @@ import {
 
 // The DM gets the newest facts, to keep the prompt small; the World panel lists them all.
 const RECENT_LORE_LIMIT = 12;
+const CLOSED_QUEST_LIMIT = 8;
 
 export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
   const admin = db();
@@ -206,6 +207,14 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
     for (const q of world.quests.filter((q) => q.status === "active")) {
       lines.push(`- ${q.name}: ${q.description}`);
     }
+  }
+
+  // Unlisted, a finished job left the DM's memory with the recap and was handed out again.
+  const closed = world.quests.filter((q) => q.status !== "active").slice(0, CLOSED_QUEST_LIMIT);
+  if (closed.length > 0) {
+    lines.push("");
+    lines.push("Closed quests (over; don't offer them again, though people may remember them):");
+    for (const q of closed) lines.push(`- ${q.name} (${q.status})`);
   }
 
   if (world.statuses.length > 0) {
