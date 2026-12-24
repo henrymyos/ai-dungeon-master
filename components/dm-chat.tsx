@@ -23,6 +23,7 @@ import {
   speak,
 } from "@/lib/speech";
 import { ambient } from "@/lib/ambient";
+import { readDraft, saveDraft } from "@/lib/draft";
 import { sfx } from "@/lib/sfx";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
@@ -152,12 +153,17 @@ export function DmChat({
   const pendingRef = useRef(false);
   const toast = useToast();
 
-  // Clear history when there's no campaign (adjusting state during render, per React docs).
+  // Each adventure has its own history and unsent action (adjusting state during render, per
+  // React docs). Cleared here, or a history that fails to load leaves the last story on screen.
   const [prevCampaignId, setPrevCampaignId] = useState(campaignId);
   if (campaignId !== prevCampaignId) {
     setPrevCampaignId(campaignId);
-    if (!campaignId) setMessages([]);
+    setMessages([]);
+    setInput(readDraft(campaignId));
   }
+  useEffect(() => {
+    if (campaignId) saveDraft(campaignId, input);
+  }, [campaignId, input]);
 
   // Fetch the markdown chunk now, in parallel with the history request below.
   useEffect(() => {
