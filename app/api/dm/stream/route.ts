@@ -203,6 +203,9 @@ export async function POST(req: Request) {
       };
       const maxIterations = 6;
       let mustNarrate = false;
+      // Whether a tool has changed the character or world this turn.
+      let changed = false;
+      let failedOnce = false;
       for (let i = 0; i < maxIterations; i++) {
         const stream = client.messages.stream({
           model: DM_MODEL,
@@ -219,10 +222,31 @@ export async function POST(req: Request) {
           ...(mustNarrate || i === maxIterations - 1 ? { tool_choice: { type: "none" as const } } : {}),
           messages,
         });
-        accumulatedText = await streamText(stream, accumulatedText, (text) =>
-          send({ type: "token", text }),
-        );
-        const resp = await stream.finalMessage();
+        const roundStart = accumulatedText.length;
+        let resp: Anthropic.Message;
+        try {
+          await streamText(stream, accumulatedText, (text) => {
+            accumulatedText += text;
+            send({ type: "token", text });
+          });
+          resp = await stream.finalMessage();
+        } catch (e) {
+          // As an error, the turn gets a Retry, which would apply its HP and item changes
+          // a second time. Ask once more instead, and settle for the words already written.
+          if (!changed) throw e;
+          console.warn("DM call failed after its tools ran", e);
+          if (failedOnce) {
+            if (accumulatedText.trim()) break;
+            throw e;
+          }
+          failedOnce = true;
+          const written = accumulatedText.slice(roundStart).trim();
+          if (written) {
+            messages.push({ role: "assistant", content: written });
+            messages.push({ role: "user", content: "[Go on from exactly where you stopped.]" });
+          }
+          continue;
+        }
 
         totals.input_tokens += resp.usage.input_tokens ?? 0;
         totals.output_tokens += resp.usage.output_tokens ?? 0;
@@ -253,7 +277,10 @@ export async function POST(req: Request) {
               campaignId,
             );
             if (event.kind === "set_scene") drawScene(event);
-            else send({ type: "tool", event });
+            else {
+              changed = true;
+              send({ type: "tool", event });
+            }
             toolResultContent.push({
               type: "tool_result",
               tool_use_id: block.id,

@@ -128,3 +128,52 @@ test("a turn whose tools ran but came back without a word is narrated, not faile
   assert.equal(saved.length, 2);
   assert.match(saved[1], /The gate groans open/);
 });
+
+test("a call that breaks after a tool ran is asked again, so Retry can't apply the tool twice", async (t) => {
+  t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+  const asked: { messages: { role: string; content: unknown }[] }[] = [];
+  const saved: string[] = [];
+  let lore = 0;
+  const text = (words: string) => [
+    sceneCall[0],
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: words } },
+  ] as { type: string }[];
+  const loreCall = sceneCall.map((e) =>
+    e.type === "content_block_start"
+      ? { ...e, content_block: { type: "tool_use", id: "t1", name: "record_lore", input: {} } }
+      : e.type === "content_block_delta"
+        ? { ...e, delta: { type: "input_json_delta", partial_json: '{"fact":"The gate is cursed."}' } }
+        : e,
+  );
+  const overloaded = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } } as { type: string };
+  const end = [
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ] as { type: string }[];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/v1/messages")) {
+      asked.push(JSON.parse(String(init?.body)));
+      return sse([loreCall, [...text("The gate groans"), overloaded], [...text(" open."), ...end]][asked.length - 1]);
+    }
+    if (init?.method === "POST" && url.includes("dm_lore")) lore++;
+    if (init?.method === "POST" && url.includes("dm_messages")) saved.push(String(init.body));
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? (url.includes("dm_characters") ? null : { id: 1 }) : []);
+  });
+  const { POST } = await import("../app/api/dm/stream/route");
+  const res = await POST(
+    new Request("http://app.test/api/dm/stream", {
+      method: "POST",
+      body: JSON.stringify({ campaignId: "11111111-1111-4111-8111-111111111111", action: "Go in" }),
+    }),
+  );
+  const body = await res.text();
+  assert.doesNotMatch(body, /"type":"error"/);
+  assert.match(body, /"type":"done"/);
+  assert.equal(lore, 1);
+  assert.deepEqual(asked[2].messages.at(-2), { role: "assistant", content: "The gate groans" });
+  assert.match(saved[1], /The gate groans open\./);
+});
