@@ -208,7 +208,8 @@ function PageInner() {
     else if (evt.kind === "start_encounter") sfx.play("combat_start");
     else if (evt.kind === "defeat_enemy") sfx.play("enemy_down");
     else if (evt.kind === "record_quest" && evt.isNew) sfx.play("quest");
-    else if (evt.kind === "advance_arc") sfx.play("level_change");
+    else if (evt.kind === "advance_arc" || (evt.kind === "update_quest_status" && evt.skill))
+      sfx.play("level_change");
 
     setCharacter((prev) => {
       if (!prev) return prev;
@@ -233,6 +234,14 @@ function PageInner() {
           )
           .filter((i) => i.quantity > 0);
         return { ...prev, inventory: inv };
+      }
+      if (evt.kind === "update_quest_status" && evt.skill) {
+        const { skill } = evt;
+        const known = prev.skills.some((s) => s.name === skill.name);
+        return {
+          ...prev,
+          skills: known ? prev.skills.map((s) => (s.name === skill.name ? skill : s)) : [...prev.skills, skill],
+        };
       }
       return prev;
     });

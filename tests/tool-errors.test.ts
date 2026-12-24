@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { executeTool, numberTwins, pickEnemy } from "../lib/tools";
+import { executeTool, numberTwins, pickEnemy, trainSkill } from "../lib/tools";
 import { loadDmContext } from "../lib/summarize";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
@@ -105,4 +105,33 @@ test("enemies that share a name are told apart, so hits don't scatter between th
   const names = (list: string[]) => numberTwins(list.map((name) => ({ name }))).map((e) => e.name);
   assert.deepEqual(names(["Goblin", "Wolf", "goblin"]), ["Goblin 1", "Wolf", "goblin 2"]);
   assert.deepEqual(names(["Goblin", "Goblin Archer"]), ["Goblin", "Goblin Archer"]);
+});
+
+test("a skill goes up one level, a new one starts at 1, and 5 is the top", () => {
+  const skills = [{ name: "Stealth", level: 3 }, { name: "Arcana", level: 5 }];
+  assert.deepEqual(trainSkill(skills, "stealth")?.skills, [{ name: "Stealth", level: 4 }, skills[1]]);
+  assert.deepEqual(trainSkill(skills, "Climbing")?.skills.at(-1), { name: "Climbing", level: 1 });
+  assert.equal(trainSkill(skills, "Arcana"), null);
+});
+
+test("finishing a quest raises a skill once, not again when a Retry finishes it again", async (t) => {
+  for (const [before, wrote] of [["active", true], ["completed", false]] as const) {
+    const bodies: string[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+      if (init?.method === "PATCH") bodies.push(String(init.body));
+      // The quest list, then the character row.
+      return Response.json(
+        String(_url).includes("dm_quests")
+          ? [{ id: 1, name: "Find the Lost Sword", status: before }]
+          : { skills: [{ name: "Stealth", level: 3 }] },
+      );
+    });
+    const event = await executeTool(
+      "update_quest_status",
+      { name: "Find the Lost Sword", status: "completed", skill: "stealth" },
+      "11111111-1111-4111-8111-111111111111",
+    );
+    assert.equal("skill" in event && event.skill?.level, wrote ? 4 : false);
+    assert.equal(bodies.some((b) => b.includes("skills")), wrote);
+  }
 });
