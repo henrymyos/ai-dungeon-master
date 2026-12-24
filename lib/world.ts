@@ -91,6 +91,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
           )
           .eq("encounter_id", encounter.id)
           .order("created_at", { ascending: true })
+          .order("name") // One insert gives them all the same time.
           .then((r) => r.data)
       : null,
   ]);

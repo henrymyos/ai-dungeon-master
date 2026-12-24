@@ -268,15 +268,19 @@ export function DmChat({
     if (matchMedia("(pointer: coarse)").matches) composerRef.current?.blur();
     setBusy(true);
     let started = false;
+    // The reply is in and saved; only its picture may still be on the way.
+    let settled = false;
     let flush = () => {};
     const handBack = () => {
       setMessages((m) => m.filter((x) => x.id !== userId));
       setInput((cur) => (cur ? `${action}\n\n${cur}` : action));
     };
 
+    // The last reply's picture, if it's still being drawn, no longer matters.
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     try {
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
       const res = await fetch("/api/dm/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -329,6 +333,34 @@ export function DmChat({
         requestAnimationFrame(flush);
       };
 
+      const settle = () => {
+        flush();
+        if (savedId) currentDmId = String(savedId);
+        // Clean up any trailing empty assistant card, and give the reply its
+        // saved id so it can be branched from right away.
+        setMessages((m) =>
+          m
+            .filter(
+              (x) => !(x.kind === "msg" && x.role === "assistant" && x.content.length === 0),
+            )
+            .map((x) => (savedId && x.id === lastTextId ? { ...x, id: String(savedId) } : x)),
+        );
+
+        if (streamErr) throw new Error(streamErr);
+        settled = true;
+        setBusy(false);
+
+        // Speak the whole reply. Read state via localStorage rather than the
+        // captured `ttsOn` closure so toggling the speaker on/off during
+        // streaming takes effect.
+        if (isTtsEnabled() && replyText.trim().length > 0) {
+          speak(replyText);
+        }
+
+        onCampaignChanged?.();
+        onStreamEnd?.();
+      };
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -367,6 +399,7 @@ export function DmChat({
               const out = [...m];
               const lastIdx = out.findIndex((x) => x.id === dmIdNow);
               if (isScene) {
+                if (settled && lastIdx < 0) return m; // Undone since.
                 out.splice(lastIdx < 0 ? out.length : lastIdx, 0, {
                   id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                   kind: "scene",
@@ -408,33 +441,14 @@ export function DmChat({
             streamErr = parsed.message ?? "DM call failed.";
           } else if (parsed.type === "done") {
             savedId = parsed.id;
+            settle();
           }
         }
       }
-      if (pending) flush();
-
-      // Clean up any trailing empty assistant card, and give the reply its
-      // saved id so it can be branched from right away.
-      setMessages((m) =>
-        m
-          .filter(
-            (x) => !(x.kind === "msg" && x.role === "assistant" && x.content.length === 0),
-          )
-          .map((x) => (savedId && x.id === lastTextId ? { ...x, id: String(savedId) } : x)),
-      );
-
-      if (streamErr) throw new Error(streamErr);
-
-      // Speak the whole reply. Read state via localStorage rather than the
-      // captured `ttsOn` closure so toggling the speaker on/off during
-      // streaming takes effect.
-      if (isTtsEnabled() && replyText.trim().length > 0) {
-        speak(replyText);
-      }
-
-      onCampaignChanged?.();
-      onStreamEnd?.();
+      if (!settled) settle();
     } catch (e) {
+      // Only the picture was lost, and the next turn may already be on screen.
+      if (settled) return;
       // Text still waiting for a frame (none run while a phone is locked) would
       // go down with its empty card below.
       flush();
@@ -459,8 +473,11 @@ export function DmChat({
         toast.error(e.message);
       }
     } finally {
-      abortRef.current = null;
-      setBusy(false);
+      // A later turn may have taken over while this one's picture was drawn.
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -481,6 +498,7 @@ export function DmChat({
     const item = before[last];
     if (item?.kind !== "msg") return null;
     pendingRef.current = true;
+    abortRef.current?.abort(); // The undone reply's picture.
     setMessages(before.slice(0, last));
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/rewind`, {

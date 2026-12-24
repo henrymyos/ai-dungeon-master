@@ -134,6 +134,18 @@ function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n));
 }
 
+/** Enemies that share a name get a number ("Goblin 1", "Goblin 2"), or each hit
+ *  could land on a different one and the DM couldn't say which it meant. */
+export function numberTwins<T extends { name: string }>(enemies: T[]): T[] {
+  const key = (e: T) => e.name.toLowerCase();
+  return enemies.map((e, i) => {
+    const twins = enemies.filter((o) => key(o) === key(e));
+    return twins.length > 1
+      ? { ...e, name: `${e.name} ${enemies.slice(0, i + 1).filter((o) => key(o) === key(e)).length}` }
+      : e;
+  });
+}
+
 /** The active enemy the DM means: exact name first, then a substring either way,
  *  so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. */
 export function pickEnemy<T extends { name: string; is_active: boolean }>(
@@ -624,7 +636,7 @@ export async function executeTool(
         .single();
       if (error || !enc) throw new Error("Couldn't start encounter");
 
-      const enemyRows = enemiesIn
+      const enemyRows = numberTwins(enemiesIn
         .filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null)
         .map((e) => ({
           encounter_id: enc.id,
@@ -633,7 +645,7 @@ export async function executeTool(
           max_hp: clamp(Number(e.hp ?? 10) | 0, 1, 999),
           description:
             typeof e.description === "string" ? e.description : null,
-        }));
+        })));
       if (enemyRows.length > 0) {
         await admin.from("dm_enemies").insert(enemyRows).throwOnError();
       }
@@ -671,6 +683,7 @@ export async function executeTool(
         .from("dm_enemies")
         .select("id, name, hp, max_hp, is_active")
         .eq("encounter_id", enc.id)
+        .order("name") // So a plain "Goblin" keeps meaning the same one.
         .throwOnError();
       const enemy = pickEnemy(enemies, targetName);
       if (!enemy)
@@ -715,6 +728,7 @@ export async function executeTool(
         .from("dm_enemies")
         .select("id, name, is_active")
         .eq("encounter_id", enc.id)
+        .order("name")
         .throwOnError();
       const enemy = pickEnemy(enemies, targetName);
       if (!enemy)

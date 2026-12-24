@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { executeTool, pickEnemy } from "../lib/tools";
+import { executeTool, numberTwins, pickEnemy } from "../lib/tools";
 import { loadDmContext } from "../lib/summarize";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
@@ -99,4 +99,10 @@ test("advance_arc before the arc is written doesn't use up its first beat", asyn
   const { methods, result } = await run(t, "advance_arc", {}, () => Response.json({ current_beat: 0, story_arc: null }));
   assert.match((result as Error).message, /no story arc yet/);
   assert.ok(!methods.includes("PATCH"), methods.join());
+});
+
+test("enemies that share a name are told apart, so hits don't scatter between them", () => {
+  const names = (list: string[]) => numberTwins(list.map((name) => ({ name }))).map((e) => e.name);
+  assert.deepEqual(names(["Goblin", "Wolf", "goblin"]), ["Goblin 1", "Wolf", "goblin 2"]);
+  assert.deepEqual(names(["Goblin", "Goblin Archer"]), ["Goblin", "Goblin Archer"]);
 });
