@@ -143,7 +143,8 @@ export function DmChat({
   }
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
-  const [input, setInput] = useState("");
+  // Not "": the save below would drop the draft of an adventure that is already picked on mount.
+  const [input, setInput] = useState(() => readDraft(campaignId));
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
