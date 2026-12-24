@@ -24,6 +24,7 @@ import {
 import { ambient } from "@/lib/ambient";
 import { readDraft, saveDraft } from "@/lib/draft";
 import { sfx } from "@/lib/sfx";
+import { fetchStory, lateReply } from "@/lib/story";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -68,6 +69,21 @@ const MarkdownAnswer = memo(function MarkdownAnswer({ text }: { text: string }) 
     </Suspense>
   );
 });
+
+// Expands any persisted scene into its own card directly before the
+// assistant message that produced it.
+function toLog(rows: DmMessageRow[]): Message[] {
+  return rows.flatMap((r): Message[] => {
+    const msg: Message = { id: String(r.id), kind: "msg", role: r.role, content: r.content, scene: r.scene };
+    return r.scene && r.role === "assistant" ? [{ id: `s-${r.id}`, kind: "scene", scene: r.scene }, msg] : [msg];
+  });
+}
+
+// Sync the ambient bed to whatever the last scene was.
+function syncMood(rows: DmMessageRow[]) {
+  const last = rows.findLast((r) => r.scene && r.role === "assistant");
+  if (last?.scene && ambient.isEnabled()) ambient.setMood(last.scene.mood);
+}
 
 export function DmChat({
   campaignId,
@@ -177,40 +193,10 @@ export function DmChat({
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/campaigns/${campaignId}/messages`, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error("Couldn't load this adventure.");
-        const { messages: rows } = (await res.json()) as {
-          messages: DmMessageRow[];
-        };
+        const rows = await fetchStory(campaignId);
         if (cancelled) return;
-        // Hydrate messages, expanding any persisted scene into its own
-        // card directly before the assistant message that produced it.
-        const out: Message[] = [];
-        let lastScene: DmScene | null = null;
-        for (const r of rows) {
-          if (r.scene && r.role === "assistant") {
-            out.push({
-              id: `s-${r.id}`,
-              kind: "scene",
-              scene: r.scene,
-            });
-            lastScene = r.scene;
-          }
-          out.push({
-            id: String(r.id),
-            kind: "msg",
-            role: r.role,
-            content: r.content,
-            scene: r.scene,
-          });
-        }
-        setMessages(out);
-        // Sync the ambient bed to whatever the last scene was.
-        if (lastScene && ambient.isEnabled()) {
-          ambient.setMood(lastScene.mood);
-        }
+        setMessages(toLog(rows));
+        syncMood(rows);
       } catch (e) {
         if (!cancelled)
           toast.error(e instanceof Error ? e.message : "Load failed.");
@@ -463,8 +449,18 @@ export function DmChat({
         ),
       );
       if (started && e instanceof TypeError) {
-        // The connection dropped mid-reply; the server finishes and saves the turn.
-        toast.error("Connection lost. Reload in a moment to see the DM's reply.");
+        // The connection dropped mid-reply (a locked phone does it); the server finishes
+        // and saves the turn, so fetch it. Still busy meanwhile: Stop gives up.
+        toast.info("Connection lost. Fetching the DM's reply…");
+        const rows = await lateReply(campaignId, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        if (rows) {
+          setMessages(toLog(rows));
+          syncMood(rows);
+          if (isTtsEnabled()) speak(rows.at(-1)!.content);
+          onCampaignChanged?.();
+          onStreamEnd?.();
+        } else toast.error("Still no reply. Reload in a moment to see if it came through.");
       } else if (e instanceof TypeError) {
         // Never got an answer (offline). Left in the story it couldn't be retried: it isn't saved.
         handBack();
