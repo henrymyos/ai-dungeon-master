@@ -205,7 +205,9 @@ export async function POST(req: Request) {
       for (let i = 0; i < maxIterations; i++) {
         const stream = client.messages.stream({
           model: DM_MODEL,
-          max_tokens: 700,
+          // Replies are 2-4 sentences; the room is for a turn that opens with several
+          // tool calls. At 700 one of those could be cut off before any story.
+          max_tokens: 1500,
           // The system marker carries the tools + static prompt from turn to turn.
           // This automatic one also covers the state and the story so far, so
           // tool-loop rounds re-read those at 0.1x.
@@ -326,33 +328,32 @@ export async function POST(req: Request) {
         if (latest?.id !== turn.id) return;
       }
 
-      let savedId: number | undefined;
-      if (accumulatedText.length > 0) {
-        const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
-          campaign_id: campaignId,
-          role: "assistant",
-          content: accumulatedText,
-          scene: lastScene
-            ? {
-                location: lastScene.location,
-                mood: lastScene.mood,
-                image_prompt: lastScene.image_prompt,
-                image_url: lastScene.image_url,
-              }
-            : null,
-          input_tokens: totals.input_tokens,
-          output_tokens: totals.output_tokens,
-          cache_read_tokens: totals.cache_read_tokens,
-          cache_creation_tokens: totals.cache_creation_tokens,
-        }).select("id").single();
-        // Tell the player now; otherwise the reply vanishes on reload.
-        if (saveErr) throw new Error("The DM's reply couldn't be saved.");
-        savedId = saved.id;
-      }
+      // Declined or cut off before a word was written: say so, or the turn ends in silence.
+      if (!accumulatedText.trim()) throw new Error("The DM had no answer to that. Retry, or word it another way.");
+
+      const { data: saved, error: saveErr } = await admin.from("dm_messages").insert({
+        campaign_id: campaignId,
+        role: "assistant",
+        content: accumulatedText,
+        scene: lastScene
+          ? {
+              location: lastScene.location,
+              mood: lastScene.mood,
+              image_prompt: lastScene.image_prompt,
+              image_url: lastScene.image_url,
+            }
+          : null,
+        input_tokens: totals.input_tokens,
+        output_tokens: totals.output_tokens,
+        cache_read_tokens: totals.cache_read_tokens,
+        cache_creation_tokens: totals.cache_creation_tokens,
+      }).select("id").single();
+      // Tell the player now; otherwise the reply vanishes on reload.
+      if (saveErr) throw new Error("The DM's reply couldn't be saved.");
 
       send({ type: "usage", usage: totals });
       // The id lets the player branch from this reply without a reload.
-      send({ type: "done", id: savedId });
+      send({ type: "done", id: saved.id });
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;
