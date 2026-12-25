@@ -8,6 +8,7 @@ import {
   DM_MODEL,
   DM_TOOLS,
 } from "@/lib/dm";
+import { beforeTurn } from "@/lib/before-turn";
 import { executeTool, type ToolEvent } from "@/lib/tools";
 type SceneEvent = Extract<ToolEvent, { kind: "set_scene" }>;
 import { db, type DmCharacter } from "@/lib/db";
@@ -161,6 +162,18 @@ export async function POST(req: Request) {
     // so waiting for the picture held up every word of the turn.
     let scenes = Promise.resolve();
 
+    // How things were before the turn, noted as soon as a tool changes something: Undo and
+    // Retry put it back. Saved before the turn's last event, or a quick Undo would miss it.
+    const touched = new Set<string>();
+    let noted: PromiseLike<unknown> = Promise.resolve();
+    const note = () => {
+      const scene = { before: beforeTurn(character, world, touched) };
+      noted = noted.then(async () => {
+        const { error } = await admin.from("dm_messages").update({ scene }).eq("id", turn.id);
+        if (error) console.warn("undo note not saved", error.message);
+      });
+    };
+
     try {
       if (nextTitle) send({ type: "title", title: nextTitle });
 
@@ -250,8 +263,8 @@ export async function POST(req: Request) {
           });
           resp = await stream.finalMessage();
         } catch (e) {
-          // As an error, the turn gets a Retry, which would apply its HP and item changes
-          // a second time. Ask once more instead, and settle for the words already written.
+          // As an error, the turn would have to be played again from the start. Ask once
+          // more instead, and settle for the words already written.
           if (!changed) throw e;
           console.warn("DM call failed after its tools ran", e);
           if (failedOnce) break;
@@ -279,8 +292,8 @@ export async function POST(req: Request) {
 
         if (resp.stop_reason !== "tool_use") {
           if (i === 0 || mustNarrate || accumulatedText.trim()) break;
-          // Tools ran but no story came. Their HP and item changes are saved and a
-          // Retry doesn't undo them, so ask for the words instead of failing the turn.
+          // Tools ran but no story came. Their HP and item changes are saved, so ask for
+          // the words instead of failing the turn.
           mustNarrate = true;
           messages.push({ role: "user", content: "[Narrate what just happened to the player.]" });
           continue;
@@ -301,6 +314,7 @@ export async function POST(req: Request) {
             if (event.kind === "set_scene") drawScene(event);
             else {
               changed = true;
+              if ("name" in event) touched.add(event.name.toLowerCase());
               send({ type: "tool", event });
             }
             toolResultContent.push({
@@ -320,9 +334,12 @@ export async function POST(req: Request) {
           }
         }
 
+        if (changed) note();
+
         messages.push({ role: "assistant", content: resp.content });
         messages.push({ role: "user", content: toolResultContent });
       }
+      await noted;
 
       // After Stop the player may already have rewound or replaced this turn;
       // a late reply would then land under the wrong action.
@@ -341,7 +358,7 @@ export async function POST(req: Request) {
       // Declined or cut off before a word was written: say so, or the turn ends in silence.
       if (!narration) {
         if (!changed) throw new Error("The DM had no answer to that. Try again, or word it another way.");
-        // Not as an error once something changed: its Retry would apply the change again.
+        // Not as an error once something changed: what happened is already saved.
         accumulatedText = "*The DM lost the words for this moment, but what happened still counts. What do you do next?*";
         send({ type: "token", text: accumulatedText });
       }
@@ -390,6 +407,7 @@ export async function POST(req: Request) {
             .from("dm_messages")
             .select("scene")
             .eq("campaign_id", campaignId)
+            .eq("role", "assistant")
             .not("scene", "is", null)
             .order("id", { ascending: false })
             .limit(1)
@@ -419,6 +437,7 @@ export async function POST(req: Request) {
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;
+      await noted;
       console.error("Turn failed.", err);
       send({
         type: "error",

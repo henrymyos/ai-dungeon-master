@@ -134,6 +134,7 @@ export async function POST(
       const rows = msgs.map((m) => {
         const row: Record<string, unknown> = { ...m, campaign_id: newId };
         delete row.id; // the fork's rows get their own ids
+        if (m.role === "user") row.scene = null; // undo notes name the original's rows
         return row;
       });
       const inserted = ok(

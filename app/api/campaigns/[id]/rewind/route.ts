@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { restoreTurn } from "@/lib/before-turn";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
 import { autoTitle, lastTurn, UNTITLED } from "@/lib/turn-text";
@@ -14,10 +15,9 @@ const Body = z.object({ expected: z.string().optional() });
  * Returns the deleted user message's content so the client can replay
  * (retry), modify (edit), or just refresh (undo).
  *
- * Caveat baked into the UX: we do NOT roll back character HP / inventory
- * / world state. Tool mutations were already persisted and could have
- * downstream effects; trying to reverse them would tangle the state
- * machine. The narration rewinds; the consequences linger.
+ * What the turn did to the character and world is taken back too, when it
+ * was noted (lib/before-turn.ts): turns from before Dec 25 2026 and ones
+ * copied into a branch have no note, so there only the narration rewinds.
  */
 export async function POST(
   req: Request,
@@ -44,7 +44,7 @@ export async function POST(
   // Pull the most recent few rows in descending id order.
   const { data: recent, error } = await admin
     .from("dm_messages")
-    .select("id, role, content")
+    .select("id, role, content, scene, created_at")
     .eq("campaign_id", id)
     .order("id", { ascending: false })
     .limit(6);
@@ -56,6 +56,17 @@ export async function POST(
   // player's screen was never saved.
   const turn = lastTurn(recent ?? [], parsed.data.expected);
   if (!turn) return NextResponse.json({ deleted: [], lastUserAction: null });
+
+  // Before the delete, which takes the note along: if this fails, Undo can be tried again.
+  const undone = recent!.find((r) => r.id === turn.ids.at(-1))!;
+  if (undone.scene?.before) {
+    try {
+      await restoreTurn(id, undone.created_at, undone.scene.before);
+    } catch (e) {
+      console.error("Rewind failed.", e);
+      return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
+    }
+  }
 
   // A failed delete must not report success: the client would replay the
   // action on top of the turn that is still there.

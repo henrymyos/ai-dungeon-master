@@ -38,5 +38,6 @@ export async function GET(
     console.error("Couldn't load the story.", error.message);
     return NextResponse.json({ error: "Couldn't load the story." }, { status: 500 });
   }
-  return NextResponse.json({ messages: (data ?? []).reverse() as DmMessageRow[] });
+  const messages = (data ?? []).reverse().map((m) => (m.role === "user" ? { ...m, scene: null } : m)); // Not a scene: lib/before-turn.ts.
+  return NextResponse.json({ messages: messages as DmMessageRow[] });
 }
