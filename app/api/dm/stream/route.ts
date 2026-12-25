@@ -8,7 +8,7 @@ import {
   DM_MODEL,
   DM_TOOLS,
 } from "@/lib/dm";
-import { beforeTurn } from "@/lib/before-turn";
+import { beforeTurn, restoreTurn } from "@/lib/before-turn";
 import { executeTool, type ToolEvent } from "@/lib/tools";
 type SceneEvent = Extract<ToolEvent, { kind: "set_scene" }>;
 import { db, type DmCharacter } from "@/lib/db";
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
   const { data: turn, error: turnErr } = await admin
     .from("dm_messages")
     .insert({ campaign_id: campaignId, role: "user", content: action })
-    .select("id")
+    .select("id, created_at")
     .single();
   if (turnErr) {
     return new Response(JSON.stringify({ error: "Could not save your turn." }), {
@@ -162,16 +162,20 @@ export async function POST(req: Request) {
     // so waiting for the picture held up every word of the turn.
     let scenes = Promise.resolve();
 
-    // How things were before the turn, noted as soon as a tool changes something: Undo and
-    // Retry put it back. Saved before the turn's last event, or a quick Undo would miss it.
+    // How things were before the turn: Undo and Retry put it back. Saved before a tool
+    // changes anything, as after Stop they can come while this turn still runs.
+    // False once they have: its row is gone.
     const touched = new Set<string>();
-    let noted: PromiseLike<unknown> = Promise.resolve();
-    const note = () => {
+    const note = async () => {
       const scene = { before: beforeTurn(character, world, touched) };
-      noted = noted.then(async () => {
-        const { error } = await admin.from("dm_messages").update({ scene }).eq("id", turn.id);
-        if (error) console.warn("undo note not saved", error.message);
-      });
+      const { data, error } = await admin
+        .from("dm_messages")
+        .update({ scene })
+        .eq("id", turn.id)
+        .select("id")
+        .maybeSingle();
+      if (error) console.warn("undo note not saved", error.message);
+      return !!(data || error);
     };
 
     try {
@@ -302,6 +306,12 @@ export async function POST(req: Request) {
         const toolUseBlocks = resp.content.filter(
           (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
         );
+        const changes = toolUseBlocks.filter((b) => b.name !== "set_scene");
+        for (const { input } of changes) {
+          const { name } = (input ?? {}) as { name?: unknown };
+          if (name) touched.add(String(name).trim().toLowerCase());
+        }
+        if (changes.length && !(await note())) return;
         const toolResultContent: Anthropic.ToolResultBlockParam[] = [];
         for (const block of toolUseBlocks) {
           let event: ToolEvent;
@@ -314,7 +324,6 @@ export async function POST(req: Request) {
             if (event.kind === "set_scene") drawScene(event);
             else {
               changed = true;
-              if ("name" in event) touched.add(event.name.toLowerCase());
               send({ type: "tool", event });
             }
             toolResultContent.push({
@@ -332,14 +341,16 @@ export async function POST(req: Request) {
                 e instanceof Error ? e.message : "tool error",
             });
           }
+          // Undone while the tool was writing: take that back too, before a Retry's own tools run.
+          if (changes.includes(block) && !(await note())) {
+            await restoreTurn(campaignId, turn.created_at, beforeTurn(character, world, touched));
+            return;
+          }
         }
-
-        if (changed) note();
 
         messages.push({ role: "assistant", content: resp.content });
         messages.push({ role: "user", content: toolResultContent });
       }
-      await noted;
 
       // After Stop the player may already have rewound or replaced this turn;
       // a late reply would then land under the wrong action.
@@ -437,7 +448,6 @@ export async function POST(req: Request) {
     } catch (err) {
       // The stream closes after this, and a picture still being drawn would be lost.
       await scenes;
-      await noted;
       console.error("Turn failed.", err);
       send({
         type: "error",

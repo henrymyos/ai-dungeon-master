@@ -165,6 +165,8 @@ async function play(t: TestContext, replies: { type: string }[][]) {
     }
     if (init?.method === "POST" && url.includes("dm_lore")) lore++;
     if (init?.method === "POST" && url.includes("dm_messages")) saved.push(JSON.parse(String(init.body)).content);
+    // The turn's row is still there: nobody undid it.
+    if (init?.method === "PATCH" && url.includes("dm_messages")) return Response.json([{ id: 1 }]);
     const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
     return Response.json(one ? (url.includes("dm_characters") ? null : { id: 1 }) : []);
   });
