@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { readDraft, saveDraft } from "@/lib/draft";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 import { CloseIcon } from "@/components/icons";
@@ -30,6 +31,20 @@ export type NewAdventurePayload = {
   backstory?: string;
 };
 
+const EMPTY = { name: "", cls: "Wanderer" as ClassKey, scenario: "", backstory: "" };
+type Form = typeof EMPTY;
+
+// What was typed survives a closed form and a reload (phones drop background tabs), like an unsent action.
+const DRAFT = "new-adventure";
+function readForm(): Form {
+  try {
+    const kept = { ...EMPTY, ...JSON.parse(readDraft(DRAFT) || "{}") } as Form;
+    return CLASSES.includes(kept.cls) ? kept : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
 type Props = {
   /** Resolves to whether the adventure was created. */
   onCreate: (payload: NewAdventurePayload) => Promise<boolean>;
@@ -53,12 +68,26 @@ export function NewAdventureForm({
   title = "Begin a new adventure",
   subtitle = "Pick your hero. Add a world if you want one — leave blank and the DM picks.",
 }: Props) {
-  const [name, setName] = useState("");
-  const [cls, setCls] = useState<ClassKey>("Wanderer");
-  const [scenario, setScenario] = useState("");
-  const [backstory, setBackstory] = useState("");
+  const [form, setForm] = useState(EMPTY);
+  const { name, cls, scenario, backstory } = form;
+  // What Clear just emptied, for Undo until the next edit.
+  const [cleared, setCleared] = useState<Form | null>(null);
+  const edit = (change: Partial<Form>) => {
+    setCleared(null);
+    setForm((f) => ({ ...f, ...change }));
+  };
+  const dirty = !!(name || scenario || backstory || cls !== EMPTY.cls);
   const [submitting, setSubmitting] = useState(false);
   const mounted = useIsClient();
+  // Read on the first client render after hydration, so the server HTML (an empty form) matches.
+  const [read, setRead] = useState(false);
+  if (mounted && !read) {
+    setRead(true);
+    setForm(readForm());
+  }
+  useEffect(() => {
+    if (read) saveDraft(DRAFT, dirty ? JSON.stringify(form) : "");
+  }, [read, dirty, form]);
   const dialogRef = useDialog(open && !inline, onClose);
 
   async function submit() {
@@ -72,10 +101,9 @@ export function NewAdventureForm({
         backstory: backstory.trim() || undefined,
       });
       if (!created) return; // e.g. the hourly limit: keep the scenario and backstory
-      setName("");
-      setScenario("");
-      setBackstory("");
-      setCls("Wanderer");
+      setForm(EMPTY);
+      setCleared(null);
+      saveDraft(DRAFT, ""); // The landing page is gone by now, and its effect with it.
     } finally {
       setSubmitting(false);
     }
@@ -92,7 +120,7 @@ export function NewAdventureForm({
             value={name}
             maxLength={40}
             placeholder="Wanderer"
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => edit({ name: e.target.value })}
             className="w-full min-h-(--tap) bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
                        outline-none focus:border-[var(--accent)]/50"
           />
@@ -101,7 +129,7 @@ export function NewAdventureForm({
           <span className="text-xs font-semibold uppercase tracking-(--ls-label) text-[var(--muted)] block mb-1.5">
             Class
           </span>
-          <ClassPicker value={cls} onChange={setCls} />
+          <ClassPicker value={cls} onChange={(cls) => edit({ cls })} />
           <p className="mt-1.5 text-xs text-[var(--muted)] leading-snug">
             {BLURBS[cls]}
           </p>
@@ -117,13 +145,14 @@ export function NewAdventureForm({
         </span>
         <textarea
           value={scenario}
-          onChange={(e) => setScenario(e.target.value)}
+          onChange={(e) => edit({ scenario: e.target.value })}
           rows={3}
           maxLength={1000}
           placeholder="You wake up in the burning hold of a slaver ship…"
-          className="w-full resize-none max-sm:h-17 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
+          className="w-full resize-none field-sizing-content min-h-17 sm:min-h-23 max-h-60 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
                      outline-none focus:border-[var(--accent)]/50"
         />
+        <Room text={scenario} />
       </label>
 
       <label className="block text-xs">
@@ -135,19 +164,33 @@ export function NewAdventureForm({
         </span>
         <textarea
           value={backstory}
-          onChange={(e) => setBackstory(e.target.value)}
+          onChange={(e) => edit({ backstory: e.target.value })}
           rows={3}
           maxLength={1000}
           placeholder="My family was killed by the Iron Magi when I was nine. I've been hunting them ever since."
-          className="w-full resize-none max-sm:h-17 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
+          className="w-full resize-none field-sizing-content min-h-17 sm:min-h-23 max-h-60 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
                      outline-none focus:border-[var(--accent)]/50"
         />
+        <Room text={backstory} />
       </label>
     </div>
   );
 
   const footer = (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {(dirty || cleared) && (
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => {
+            setForm(cleared ?? EMPTY);
+            setCleared(cleared ? null : form);
+          }}
+          className={`mr-auto min-h-(--tap) px-2 text-sm font-semibold hover:text-zinc-100 disabled:opacity-50 ${cleared ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
+        >
+          {cleared ? "Cleared. Undo" : "Clear"}
+        </button>
+      )}
       {!inline && (
         <button
           onClick={onClose}
@@ -229,6 +272,16 @@ export function NewAdventureForm({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** How much more fits, near the limit: the box silently cuts off a longer paste. */
+function Room({ text }: { text: string }) {
+  if (text.length < 850) return null;
+  return (
+    <span role="status" className="mt-1 block text-right text-xs text-[var(--muted)]">
+      {text.length < 1000 ? `${1000 - text.length} characters left` : "Full at 1,000 characters. Anything past that is cut."}
+    </span>
   );
 }
 

@@ -57,21 +57,21 @@ export function CharacterSheet({
     <div className="border-t border-[var(--border)] px-4 py-3 space-y-2.5 text-xs">
       <div className="flex items-start gap-3">
         <Portrait url={character.portrait_url} name={character.name} />
-        <div className="min-w-0 flex-1 flex items-start justify-between gap-2">
-          <div className="min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
               {character.class}
             </p>
-            <p className="text-sm font-semibold text-zinc-100 truncate">
-              {character.name}
-            </p>
+            <button
+              onClick={() => setOpen(true)}
+              className="min-h-(--tap) -my-3 px-2 -mr-2 text-xs uppercase tracking-wider text-[var(--muted)] hover:text-[var(--accent)] transition-colors shrink-0"
+            >
+              Customize
+            </button>
           </div>
-          <button
-            onClick={() => setOpen(true)}
-            className="min-h-(--tap) -my-3 px-2 -mr-2 text-xs uppercase tracking-wider text-[var(--muted)] hover:text-[var(--accent)] transition-colors shrink-0"
-          >
-            Customize
-          </button>
+          <p className="mt-1 text-sm font-semibold text-zinc-100 break-words">
+            {character.name}
+          </p>
         </div>
       </div>
 

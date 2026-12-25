@@ -40,8 +40,8 @@ export function SceneCard({ scene }: { scene: DmScene }) {
           }`}
         />
       </div>
-      <figcaption className="flex items-center justify-between px-4 py-2 border-t border-[var(--border)] bg-black/30 text-xs">
-        <span className="text-zinc-200 truncate">{scene.location}</span>
+      <figcaption className="flex items-center justify-between gap-3 px-4 py-2 border-t border-[var(--border)] bg-black/30 text-xs">
+        <span className="min-w-0 break-words text-zinc-200">{scene.location}</span>
         <span className="font-mono uppercase tracking-wider text-[var(--accent)]">
           {scene.mood}
         </span>

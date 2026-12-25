@@ -7,7 +7,7 @@ import type {
   DmEncounter,
   DmWorld,
 } from "@/lib/db";
-import { CloseIcon, TrashIcon } from "@/components/icons";
+import { CloseIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CharacterSheet } from "@/components/character-sheet";
 import { WorldPanel } from "@/components/world-panel";
@@ -16,6 +16,7 @@ import {
   type NewAdventurePayload,
 } from "@/components/new-adventure-form";
 import { formatCost } from "@/lib/pricing";
+import { matchesWords } from "@/lib/search";
 import { useBack } from "@/lib/use-back";
 
 type UsageSummary = {
@@ -40,7 +41,8 @@ type Props = {
   usage: UsageSummary | null;
   onSelect: (id: string) => void;
   onNew: (payload?: NewAdventurePayload) => Promise<boolean>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (campaign: CampaignListItem) => void;
+  onRename: (id: string, title: string) => void;
   onClose: () => void;
   onCharacterUpdate: (next: DmCharacter) => void;
 };
@@ -57,19 +59,23 @@ export function Sidebar({
   onSelect,
   onNew,
   onDelete,
+  onRename,
   onClose,
   onCharacterUpdate,
 }: Props) {
   const [pendingDelete, setPendingDelete] = useState<CampaignListItem | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [find, setFind] = useState("");
+  // Only worth a search box once the list is long.
+  const searchable = campaigns.length > 5;
+  const shown = searchable ? campaigns.filter((c) => matchesWords(c.title, find)) : campaigns;
 
   useBack(open, onClose);
 
-  async function confirmDelete() {
+  function confirmDelete() {
     if (!pendingDelete) return;
-    const id = pendingDelete.id;
     setPendingDelete(null);
-    await onDelete(id);
+    onDelete(pendingDelete);
   }
 
   return (
@@ -140,20 +146,36 @@ export function Sidebar({
           <div className="px-3 mt-1 mb-1 text-xs uppercase tracking-wider text-[var(--muted)]">
             Adventures
           </div>
+          {searchable && (
+            <input
+              type="search"
+              aria-label="Find an adventure"
+              placeholder="Find an adventure"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              className="w-full min-h-(--tap) mb-1 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 text-base text-zinc-100
+                         outline-none focus:border-[var(--accent)]/50"
+            />
+          )}
           {loading && campaigns.length === 0 ? (
             <SkeletonRows />
           ) : campaigns.length === 0 ? (
             <p className="px-3 py-2 text-xs text-[var(--muted)]">
               No adventures yet. Start one above.
             </p>
+          ) : shown.length === 0 ? (
+            <p role="status" className="px-3 py-2 text-xs text-[var(--muted)]">
+              No adventure has that name.
+            </p>
           ) : (
-            campaigns.map((c) => (
+            shown.map((c) => (
               <CampaignItem
                 key={c.id}
                 campaign={c}
                 active={activeId === c.id}
                 onClick={() => onSelect(c.id)}
                 onDelete={() => setPendingDelete(c)}
+                onRename={(title) => onRename(c.id, title)}
               />
             ))
           )}
@@ -178,7 +200,7 @@ export function Sidebar({
           title="Abandon this adventure?"
           description={
             pendingDelete
-              ? `"${pendingDelete.title}" and all of its narration will be permanently lost. This can't be undone.`
+              ? `"${pendingDelete.title}" and all of its narration will be deleted. You get a few seconds to undo it, then it's gone for good.`
               : ""
           }
           confirmLabel="Abandon"
@@ -197,17 +219,59 @@ function CampaignItem({
   active,
   onClick,
   onDelete,
+  onRename,
 }: {
   campaign: CampaignListItem;
   active: boolean;
   onClick: () => void;
   onDelete: () => void;
+  onRename: (title: string) => void;
 }) {
+  const [name, setName] = useState<string | null>(null); // null: not renaming
   const updated = new Date(campaign.updated_at);
   const ago = formatRelative(updated);
+
+  if (name !== null) {
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const title = name.trim();
+          if (title && title !== campaign.title) onRename(title);
+          setName(null);
+        }}
+        className="rounded-md px-3 py-2 ring-1 ring-inset ring-[var(--accent)]/30"
+      >
+        <input
+          autoFocus
+          aria-label="Adventure name"
+          value={name}
+          maxLength={120}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setName(null);
+          }}
+          className="w-full min-h-(--tap) bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-2 text-base text-zinc-100
+                     outline-none focus:border-[var(--accent)]/50"
+        />
+        <div className="mt-1 flex justify-end gap-1 text-sm">
+          <button type="button" onClick={() => setName(null)} className="min-h-(--tap) px-3 text-[var(--muted)] hover:text-zinc-100">
+            Cancel
+          </button>
+          <button disabled={!name.trim()} className="min-h-(--tap) px-3 font-semibold text-[var(--accent)] disabled:opacity-50">
+            Save name
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  const iconButton =
+    "relative opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--muted)] transition-opacity flex items-center justify-center w-(--tap) h-(--tap) shrink-0";
   return (
     <div
-      className={`group relative flex items-center gap-2 rounded-md px-3 py-2 transition-colors
+      className={`group relative rounded-md px-3 pt-2 transition-colors
                   ${
                     active
                       ? "bg-[var(--accent)]/12 ring-1 ring-inset ring-[var(--accent)]/30"
@@ -222,19 +286,29 @@ function CampaignItem({
         type="button"
         onClick={onClick}
         aria-current={active ? "true" : undefined}
-        className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-md"
+        className="block w-full text-left text-sm font-medium break-words after:absolute after:inset-0 after:rounded-md"
       >
-        <span className="block text-sm font-medium truncate">{campaign.title}</span>
-        <span className="block text-xs text-[var(--muted)] truncate">{ago}</span>
+        {campaign.title}
       </button>
-      <button
-        type="button"
-        onClick={onDelete}
-        className="relative opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--muted)] hover:text-red-400 transition-opacity flex items-center justify-center w-(--tap) h-(--tap) -my-1 -mr-2 shrink-0"
-        aria-label={`Abandon ${campaign.title}`}
-      >
-        <TrashIcon className="w-3.5 h-3.5" />
-      </button>
+      <div className="flex items-center -mt-1.5 -mr-2">
+        <span className="flex-1 text-xs text-[var(--muted)]">{ago}</span>
+        <button
+          type="button"
+          onClick={() => setName(campaign.title)}
+          className={`${iconButton} hover:text-zinc-100`}
+          aria-label={`Rename ${campaign.title}`}
+        >
+          <PencilIcon className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className={`${iconButton} hover:text-red-400`}
+          aria-label={`Abandon ${campaign.title}`}
+        >
+          <TrashIcon className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -265,7 +339,7 @@ function EncounterCard({ encounter }: { encounter: DmEncounter }) {
         <p className="text-xs uppercase tracking-wider text-red-300/80">
           Encounter
         </p>
-        <span className="text-xs text-[var(--muted)] truncate ml-2">
+        <span className="min-w-0 break-words text-right text-xs text-[var(--muted)] ml-2">
           {encounter.name}
         </span>
       </div>
@@ -283,7 +357,7 @@ function EncounterCard({ encounter }: { encounter: DmEncounter }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`text-zinc-100 truncate ${
+                  className={`min-w-0 break-words text-zinc-100 ${
                     e.is_active ? "" : "line-through"
                   }`}
                 >

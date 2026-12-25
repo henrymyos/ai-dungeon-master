@@ -42,7 +42,7 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
           >
             <div className="flex items-baseline justify-between gap-2">
               <span
-                className={`font-medium truncate ${QUEST_TONE[q.status]}`}
+                className={`font-medium min-w-0 break-words ${QUEST_TONE[q.status]}`}
               >
                 {q.name}
               </span>
@@ -50,7 +50,7 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
                 {q.status}
               </span>
             </div>
-            <p className="text-xs text-[var(--muted)] line-clamp-2">
+            <p className="text-xs text-[var(--muted)] break-words">
               {q.description}
             </p>
           </li>
@@ -66,7 +66,7 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
             className="leading-snug border-l-2 border-[var(--border)] pl-2"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-zinc-100 font-medium truncate">
+              <span className="text-zinc-100 font-medium min-w-0 break-words">
                 {n.name}
               </span>
               <span
@@ -75,7 +75,7 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
                 {n.attitude}
               </span>
             </div>
-            <p className="text-xs text-[var(--muted)] line-clamp-2">
+            <p className="text-xs text-[var(--muted)] break-words">
               {n.description}
             </p>
           </li>
@@ -90,8 +90,8 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
             key={l.id}
             className="leading-snug border-l-2 border-[var(--border)] pl-2"
           >
-            <p className="text-zinc-100 font-medium truncate">{l.name}</p>
-            <p className="text-xs text-[var(--muted)] line-clamp-2">
+            <p className="text-zinc-100 font-medium min-w-0 break-words">{l.name}</p>
+            <p className="text-xs text-[var(--muted)] break-words">
               {l.description}
             </p>
           </li>
