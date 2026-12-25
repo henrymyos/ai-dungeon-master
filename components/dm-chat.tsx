@@ -800,22 +800,8 @@ export function DmChat({
                 </li>
               );
             })}
-            {!busy && messages.some((m) => m.kind === "msg" && m.role === "user") && (
-              <li className="flex justify-end gap-2 text-sm text-[var(--muted)]">
-                <button
-                  onClick={undo}
-                  className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-zinc-100"
-                >
-                  Undo last turn
-                </button>
-                <button
-                  onClick={retry}
-                  title="Reroll the DM's response with the same action"
-                  className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-[var(--accent)]"
-                >
-                  Retry
-                </button>
-              </li>
+            {!busy && (
+              <LastTurn messages={messages} onUndo={undo} onRetry={retry} onEdit={editAndResend} />
             )}
           </ul>
         )}
@@ -963,6 +949,104 @@ function WorldChip({ world }: { world: DmWorld }) {
   );
 }
 
+/** The last action, open for rewording: used by both views. */
+function ActionEditor({
+  action,
+  onSave,
+  onCancel,
+}: {
+  action: string;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(action);
+  return (
+    <div className="space-y-2">
+      <textarea aria-label="Edit your action"
+        autoFocus
+        onFocus={(e) => {
+          e.target.setSelectionRange(action.length, action.length); // The end, ready to add to.
+          e.target.parentElement?.scrollIntoView({ block: "nearest" }); // With its buttons.
+        }}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) onSave(text);
+        }}
+        rows={2}
+        className="w-full resize-none field-sizing-content min-h-14 max-h-60 bg-zinc-900/50 border border-[var(--border)]
+                   rounded-md px-2.5 py-1.5 text-sm max-sm:text-base text-zinc-100 outline-none
+                   focus:border-[var(--accent)]/50"
+      />
+      <div className="flex items-center justify-end gap-2 text-xs">
+        <button
+          onClick={onCancel}
+          className="min-h-(--tap) px-3 text-[var(--muted)] hover:text-zinc-200"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={() => onSave(text)}
+          disabled={!text.trim()}
+          className="min-h-(--tap) px-3 rounded-md bg-[var(--accent)] text-zinc-950 font-medium
+                     hover:brightness-110 disabled:opacity-50"
+        >
+          Save & resend
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The chat view's way back from the last turn, under the story. */
+function LastTurn({
+  messages,
+  onUndo,
+  onRetry,
+  onEdit,
+}: {
+  messages: Message[];
+  onUndo: () => void;
+  onRetry: () => void;
+  onEdit: (newText: string) => void;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const action = messages.findLast((m) => m.kind === "msg" && m.role === "user");
+  if (action?.kind !== "msg") return null;
+  // Here, not in the bubble: a long reply would put that off the screen.
+  if (action.id === editingId)
+    return (
+      <li>
+        <ActionEditor action={action.content} onCancel={() => setEditingId(null)} onSave={onEdit} />
+      </li>
+    );
+  return (
+    <li className="flex justify-end gap-2 text-sm text-[var(--muted)]">
+      <button
+        onClick={() => setEditingId(action.id)}
+        title="Edit & resend"
+        className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-[var(--accent)]"
+      >
+        Edit
+      </button>
+      <button
+        onClick={onUndo}
+        className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-zinc-100"
+      >
+        Undo last turn
+      </button>
+      <button
+        onClick={onRetry}
+        title="Reroll the DM's response with the same action"
+        className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-[var(--accent)]"
+      >
+        Retry
+      </button>
+    </li>
+  );
+}
+
 function CinematicView({
   messages,
   busy,
@@ -978,8 +1062,8 @@ function CinematicView({
   onUndo: () => void;
   onEdit: (newText: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [editText, setEditText] = useState("");
+  // By id: sending something else meanwhile closes the editor instead of moving it to the new turn.
+  const [editingId, setEditingId] = useState<string | null>(null);
   // The "current turn" is everything since the LAST user message (inclusive).
   // If there are no user messages yet, the current turn is just the opening
   // narration.
@@ -1024,6 +1108,7 @@ function CinematicView({
   const isTool = (m: Message): m is ToolItem => m.kind === "tool";
 
   const userAction = currentTurn.find(isUser);
+  const editing = !busy && !!userAction && userAction.id === editingId;
   const toolEvents = currentTurn.filter(isTool);
   const assistant = [...currentTurn].reverse().find(isAssistant);
   const assistantPersistedId =
@@ -1048,43 +1133,14 @@ function CinematicView({
             You
           </p>
           {editing ? (
-            <div className="space-y-2">
-              <textarea aria-label="Edit your action"
-                autoFocus
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setEditing(false);
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    onEdit(editText);
-                    setEditing(false);
-                  }
-                }}
-                rows={2}
-                className="w-full resize-none field-sizing-content min-h-14 max-h-60 bg-zinc-900/50 border border-[var(--border)]
-                           rounded-md px-2.5 py-1.5 text-sm max-sm:text-base text-zinc-100 outline-none
-                           focus:border-[var(--accent)]/50"
-              />
-              <div className="flex items-center justify-end gap-2 text-xs">
-                <button
-                  onClick={() => setEditing(false)}
-                  className="min-h-(--tap) px-3 text-[var(--muted)] hover:text-zinc-200"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => {
-                    onEdit(editText);
-                    setEditing(false);
-                  }}
-                  disabled={!editText.trim() || busy}
-                  className="min-h-(--tap) px-3 rounded-md bg-[var(--accent)] text-zinc-950 font-medium
-                             hover:brightness-110 disabled:opacity-50"
-                >
-                  Save & resend
-                </button>
-              </div>
-            </div>
+            <ActionEditor
+              action={userAction.content}
+              onCancel={() => setEditingId(null)}
+              onSave={(text) => {
+                setEditingId(null);
+                onEdit(text);
+              }}
+            />
           ) : (
             <>
               {userAction.content}
@@ -1092,10 +1148,7 @@ function CinematicView({
                 <div className="absolute top-1.5 right-1.5 flex items-center gap-1
                                 opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <button
-                    onClick={() => {
-                      setEditText(userAction.content);
-                      setEditing(true);
-                    }}
+                    onClick={() => setEditingId(userAction.id)}
                     title="Edit & resend"
                     className="tap-hit text-xs uppercase tracking-wider px-1.5 py-0.5 rounded
                                text-[var(--muted)] hover:text-[var(--accent)]

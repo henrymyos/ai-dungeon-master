@@ -83,6 +83,29 @@ async function main() {
     await app.close();
   }
 
+  // Edit works in both views: the old turn goes, the new words are sent in its place.
+  for (const [mode, take] of [["chat", "Undo last turn"], ["cinematic", "Undo"]]) {
+    localStorage.setItem("dm_display_mode", mode);
+    sessionStorage.clear();
+    sent.length = 0;
+    const app = await open(DmChat as never, chat("a"));
+    await press("Edit");
+    const box = document.querySelector<HTMLTextAreaElement>('[aria-label="Edit your action"]')!;
+    assert.equal(box.value, "a action", `${mode}: starts from what was written`);
+    await press("Cancel");
+    assert.ok(!document.querySelector('[aria-label="Edit your action"]'), `${mode}: Cancel closes it`);
+    await press("Edit");
+    await press("Save & resend");
+    assert.equal(document.querySelector('[aria-label="Edit your action"]'), null, `${mode}: closed once sent`);
+    answerRewind();
+    await pause();
+    await pause();
+    assert.deepEqual(sent.map((s) => s.split(" ")[0]), ["/api/campaigns/a/rewind", "/api/dm/stream"], mode);
+    assert.match(sent[1], /a action/, mode);
+    await press(take);
+    await app.close();
+  }
+
   // The landing form's adventure can still be on its way when the sidebar's form takes over.
   saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
   const form = { onCreate: async () => true, onClose: () => {} };
