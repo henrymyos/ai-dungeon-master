@@ -324,7 +324,8 @@ export async function executeTool(
     }
     case "remove_item": {
       const item = String(args.item ?? "").trim();
-      const quantity = clamp(Number(args.quantity ?? 1) | 0, 1, 999);
+      // No upper cap: the purse check below is the limit, and it has to see the real price.
+      const quantity = Math.max(1, Math.trunc(Number(args.quantity ?? 1)) || 1);
       const admin = db();
       const { data: ch } = await admin
         .from("dm_characters")

@@ -40,6 +40,22 @@ test("paying more than the player has takes nothing and tells the DM the real am
   assert.ok(!methods.includes("PATCH"), methods.join());
 });
 
+test("a price over 999 is checked and paid in full", async (t) => {
+  const inventories: unknown[] = [];
+  let purse = 1200;
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    if (init?.method === "PATCH") inventories.push(JSON.parse(String(init.body)).inventory);
+    return Response.json({ inventory: [{ item: "Gold coins", quantity: purse }] });
+  });
+  // The paid-in-full result isn't checked: the portrait redraw after it needs a live request.
+  const pay = () => executeTool("remove_item", { item: "gold coins", quantity: 1500 }, "11111111-1111-4111-8111-111111111111").catch((e: Error) => e);
+  assert.match(((await pay()) as Error).message, /only 1200 "Gold coins", not 1500/);
+  assert.deepEqual(inventories, []);
+  purse = 2000;
+  await pay();
+  assert.deepEqual(inventories, [[{ item: "Gold coins", quantity: 500 }]]);
+});
+
 test("a skill roll whose skill can't be read fails instead of dropping the bonus", async (t) => {
   const { result } = await run(t, "roll_dice", { sides: 20, reason: "sneak", skill_name: "Stealth" }, failed);
   assert.ok(result instanceof Error);
