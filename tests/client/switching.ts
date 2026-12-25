@@ -40,6 +40,12 @@ async function main() {
     assert.ok(button, `no "${label}" button`);
     await act(async () => button.click());
   };
+  const type = async (label: string, text: string) => {
+    const box = document.querySelector(`[aria-label="${label}"]`)!;
+    // The prototype's setter: React ignores an input event whose value was set on the element itself.
+    Object.getOwnPropertyDescriptor(page.HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+    await act(async () => box.dispatchEvent(new page.Event("input", { bubbles: true }) as never));
+  };
   const open = async (view: Parameters<typeof h>[0], props: object) => {
     document.body.innerHTML = "<div></div>";
     const root = createRoot(document.body.firstElementChild!);
@@ -95,13 +101,15 @@ async function main() {
     await press("Cancel");
     assert.ok(!document.querySelector('[aria-label="Edit your action"]'), `${mode}: Cancel closes it`);
     await press("Edit");
+    await type("Edit your action", "I hide instead");
     await press("Save & resend");
     assert.equal(document.querySelector('[aria-label="Edit your action"]'), null, `${mode}: closed once sent`);
     answerRewind();
     await pause();
     await pause();
     assert.deepEqual(sent.map((s) => s.split(" ")[0]), ["/api/campaigns/a/rewind", "/api/dm/stream"], mode);
-    assert.match(sent[1], /a action/, mode);
+    assert.match(sent[1], /I hide instead/, `${mode}: the new words are sent`);
+    assert.doesNotMatch(sent[1], /a action/, `${mode}: not the old ones`);
     await press(take);
     await app.close();
   }
