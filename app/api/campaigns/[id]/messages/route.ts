@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db, type DmMessageRow } from "@/lib/db";
+import { storeMissedScenes } from "@/lib/imagegen";
 import { getUserId } from "@/lib/user";
 
 export const runtime = "nodejs";
@@ -39,5 +40,6 @@ export async function GET(
     return NextResponse.json({ error: "Couldn't load the story." }, { status: 500 });
   }
   const messages = (data ?? []).reverse().map((m) => (m.role === "user" ? { ...m, scene: null } : m)); // Not a scene: lib/before-turn.ts.
+  storeMissedScenes(id, messages);
   return NextResponse.json({ messages: messages as DmMessageRow[] });
 }

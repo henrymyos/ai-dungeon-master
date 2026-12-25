@@ -5,6 +5,7 @@ import Link from "next/link";
 import { db, type DmScene } from "@/lib/db";
 import { MarkdownAnswer } from "@/components/markdown-answer";
 import { SceneCard } from "@/components/scene-card";
+import { storeMissedScenes } from "@/lib/imagegen";
 import { isShareToken } from "@/lib/share-token";
 
 export const runtime = "nodejs";
@@ -60,6 +61,7 @@ export default async function SharePage({
       .eq("campaign_id", campaign.id)
       .single(),
   ]);
+  storeMissedScenes(campaign.id, messages ?? []);
 
   return (
     <main className="min-h-dvh">
