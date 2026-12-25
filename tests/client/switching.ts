@@ -1,0 +1,102 @@
+// Run by ../switching.test.ts in its own process: npm test loads React's server build, this needs the client one.
+import assert from "node:assert/strict";
+import { Window } from "happy-dom";
+
+const page = new Window({ url: "http://localhost/" });
+for (const key of ["window", "document", "sessionStorage", "localStorage", "matchMedia", "addEventListener", "removeEventListener", "requestAnimationFrame"]) {
+  const value = key === "window" ? page : page[key as "document"];
+  Object.defineProperty(globalThis, key, { value: typeof value === "function" ? (value as () => void).bind(page) : value, configurable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const sent: string[] = [];
+let answerRewind = () => {};
+globalThis.fetch = (async (url: string, init?: RequestInit) => {
+  if (url.endsWith("/messages")) {
+    const id = url.split("/")[3];
+    const turn = [["user", `${id} action`], ["assistant", `${id} reply`]];
+    const rows = [...turn, ...turn]; // Two, so one is left to undo after the first undo.
+    return Response.json({ messages: rows.map(([role, content], i) => ({ id: i + 1, role, content, scene: null })) });
+  }
+  sent.push(`${url} ${init?.body}`);
+  if (url.endsWith("/rewind")) {
+    await new Promise<void>((go) => (answerRewind = go));
+    return Response.json({ lastUserAction: "a action" });
+  }
+  return new Response('data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n');
+}) as typeof fetch;
+
+async function main() {
+  const { act, createElement: h } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { DmChat } = await import("../../components/dm-chat");
+  const { NewAdventureForm } = await import("../../components/new-adventure-form");
+  const { ToastProvider } = await import("../../components/toast");
+  const { readDraft, saveDraft } = await import("../../lib/draft");
+
+  const pause = () => act(() => new Promise<void>((go) => setTimeout(go, 30)));
+  const press = async (label: string) => {
+    const button = [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+    assert.ok(button, `no "${label}" button`);
+    await act(async () => button.click());
+  };
+  const open = async (view: Parameters<typeof h>[0], props: object) => {
+    document.body.innerHTML = "<div></div>";
+    const root = createRoot(document.body.firstElementChild!);
+    const show = (next: object) => act(async () => root.render(h(ToastProvider, null, h(view, next))));
+    await show(props);
+    await pause();
+    return { show, close: () => act(async () => root.unmount()) };
+  };
+  const chat = (campaignId: string) => ({ campaignId, campaignTitle: campaignId, shareToken: null, world: null });
+
+  localStorage.setItem("dm_display_mode", "chat");
+  // Each step waits for the server to take a turn back; the player opens "b" meanwhile.
+  const steps: Record<string, () => Promise<void>> = {
+    send: async () => {
+      await press("Undo last turn");
+      await press("Send");
+    },
+    undo: async () => {
+      await press("Undo last turn");
+      await press("Undo last turn");
+    },
+    retry: () => press("Retry"),
+  };
+  for (const [name, step] of Object.entries(steps)) {
+    sent.length = 0;
+    sessionStorage.clear();
+    saveDraft("a", name === "send" ? "I run" : "");
+    const app = await open(DmChat as never, chat("a"));
+    await step();
+    await app.show(chat("b"));
+    answerRewind();
+    await pause();
+    await pause();
+    assert.deepEqual(sent.map((s) => s.split(" ")[0]), ["/api/campaigns/a/rewind"], `${name}: nothing else is sent`);
+    const log = document.querySelector("main")!.textContent!;
+    assert.match(log, /(b action.*b reply.*){2}/, `${name}: the open story is whole`);
+    assert.doesNotMatch(log, /LEAKED|I run|a action/, `${name}: nothing of the story that was left`);
+    assert.doesNotMatch(document.body.textContent!, /Put it back/, `${name}: nor a button that would bring it here`);
+    // The action isn't lost: it waits in the box of its own adventure.
+    if (name !== "undo") assert.equal(readDraft("a"), name === "send" ? "I run" : "a action", name);
+    await app.close();
+  }
+
+  // The landing form's adventure can still be on its way when the sidebar's form takes over.
+  saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
+  const form = { onCreate: async () => true, onClose: () => {} };
+  const app = await open(NewAdventureForm as never, { ...form, open: false });
+  saveDraft("new-adventure", "");
+  await app.show({ ...form, open: true });
+  assert.equal(document.querySelector("textarea")!.value, "", "a used scenario is not offered again");
+  await app.close();
+}
+
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

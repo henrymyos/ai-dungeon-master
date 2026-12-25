@@ -172,6 +172,8 @@ export function DmChat({
   const undoneRef = useRef<Later<boolean> | null>(null);
   // Undone turns of an adventure just left, still being saved.
   const savingRef = useRef<Promise<unknown> | null>(null);
+  // Goes up when an adventure is left: what still waits for the server then must not go on in the next one.
+  const visitRef = useRef(0);
   const toast = useToast();
 
   // Each adventure has its own history and unsent action (adjusting state during render, per
@@ -213,6 +215,7 @@ export function DmChat({
     })();
     return () => {
       cancelled = true;
+      visitRef.current += 1;
       // Leaving mid-reply: stop listening, or this adventure's events land in the
       // next one. The server still finishes and saves the turn.
       abortRef.current?.abort();
@@ -507,12 +510,14 @@ export function DmChat({
     return lastUserAction ?? expected;
   }
 
-  /** An undone turn the server hasn't heard of yet must be gone before the next step. */
+  /** An undone turn the server hasn't heard of yet must be gone before the next step.
+   *  False when it isn't, or when the player left the adventure meanwhile. */
   async function settleUndo(): Promise<boolean> {
     if (!undoneRef.current) return true;
+    const visit = visitRef.current;
     pendingRef.current = true;
     try {
-      return await undoneRef.current.now();
+      return (await undoneRef.current.now()) && visit === visitRef.current;
     } finally {
       pendingRef.current = false;
     }
@@ -520,8 +525,8 @@ export function DmChat({
 
   /** Strip the last user + last assistant from the local message list,
    *  hit the server rewind endpoint, and return the deleted user action
-   *  text so callers can decide whether to replay it. */
-  async function rewindLastTurn(): Promise<string | null> {
+   *  text so callers can replay it, or `replay` instead. Null when there is nothing to send now. */
+  async function rewindLastTurn(replay?: string): Promise<string | null> {
     if (!campaignId || busy || pendingRef.current) return null;
     if (!(await settleUndo())) return null;
     // Optimistic: peel everything since the last user message off the local
@@ -530,13 +535,19 @@ export function DmChat({
     const last = before.findLastIndex((x) => x.kind === "msg" && x.role === "user");
     const item = before[last];
     if (item?.kind !== "msg") return null;
+    const visit = visitRef.current;
     pendingRef.current = true;
     abortRef.current?.abort(); // The undone reply's picture.
     setMessages(before.slice(0, last));
     try {
-      return await rewindOnServer(campaignId, item.content);
+      const undone = await rewindOnServer(campaignId, item.content);
+      const action = replay ?? undone;
+      if (visit === visitRef.current) return action;
+      // The turn is gone from the server, so its action waits in this adventure's box.
+      if (!readDraft(campaignId)) saveDraft(campaignId, action);
+      return null;
     } catch (e) {
-      setMessages(before);
+      if (visit === visitRef.current) setMessages(before);
       toast.error(e instanceof Error ? e.message : "Rewind failed.");
       return null;
     } finally {
@@ -593,7 +604,7 @@ export function DmChat({
     const trimmed = newText.trim();
     if (!trimmed) return;
     // Not undone: sending now would stack the edit on top of the old turn.
-    if ((await rewindLastTurn()) === null) return;
+    if ((await rewindLastTurn(trimmed)) === null) return;
     await send(trimmed);
   }
 
