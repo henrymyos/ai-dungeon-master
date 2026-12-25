@@ -1,6 +1,7 @@
 import "server-only";
-import { db } from "@/lib/db";
-import { hash as hashPrompt, pictureUrl, storeImage } from "@/lib/pictures";
+import { after } from "next/server";
+import { db, type DmMessageRow } from "@/lib/db";
+import { hash as hashPrompt, PICTURE_HOST, pictureUrl, storeImage } from "@/lib/pictures";
 
 const WIDTH = 768;
 const HEIGHT = 432;
@@ -39,4 +40,33 @@ export async function generateScene(
 
   const url = fallbackImage(prompt);
   return (await storeImage(bucket, path, url, "Scene")) ?? url;
+}
+
+const RETRY_GAP_MS = 60_000;
+const MAX_PER_VISIT = 10;
+// shortcut: per server instance only; a cross-instance lock would need a db row.
+const triedAt = new Map<string, number>();
+
+/**
+ * Store the scenes that couldn't be stored when they were drawn, newest first, once the
+ * page they are on has been sent. Without this a refused picture stays a drawing address
+ * for good. By a later visit a reader's browser has usually drawn it, and Pollinations
+ * serves a finished picture again without counting it.
+ */
+export function storeMissedScenes(
+  campaignId: string,
+  messages: Pick<DmMessageRow, "id" | "role" | "scene">[],
+): void {
+  // A player's row keeps an undo note in `scene`, not a picture.
+  const missed = messages.filter((m) => m.role === "assistant" && m.scene?.image_url?.startsWith(PICTURE_HOST));
+  if (!missed.length || Date.now() - (triedAt.get(campaignId) ?? 0) < RETRY_GAP_MS) return;
+  triedAt.set(campaignId, Date.now());
+  after(async () => {
+    for (const { id, scene } of missed.slice(-MAX_PER_VISIT).reverse()) {
+      const image_url = await generateScene(scene!.image_prompt, campaignId);
+      if (image_url.startsWith(PICTURE_HOST)) continue;
+      const { error } = await db().from("dm_messages").update({ scene: { ...scene, image_url } }).eq("id", id);
+      if (error) console.warn("scene not saved", error.message);
+    }
+  });
 }
