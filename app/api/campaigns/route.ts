@@ -10,6 +10,7 @@ import {
 import { generateStoryArc } from "@/lib/arc";
 import { generateOpeningNarration } from "@/lib/opening";
 import { getUserId } from "@/lib/user";
+import { UNTITLED } from "@/lib/turn-text";
 import { refreshPortraitInBackground } from "@/lib/portrait";
 import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
     .from("dm_campaigns")
     .insert({
       user_id: userId,
-      title: "A new adventure",
+      title: UNTITLED,
       scenario,
     })
     .select("id, title, share_token, updated_at")

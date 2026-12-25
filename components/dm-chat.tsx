@@ -23,6 +23,7 @@ import {
 } from "@/lib/speech";
 import { ambient } from "@/lib/ambient";
 import { readDraft, saveDraft } from "@/lib/draft";
+import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
 import { fetchStory, lateReply } from "@/lib/story";
 import { useDialog } from "@/lib/use-dialog";
@@ -167,6 +168,10 @@ export function DmChat({
   // An undo or a branch on its way to the server. A second tap would act on the turn
   // before (the first tap already took the last one off the screen) or branch twice.
   const pendingRef = useRef(false);
+  // An undone turn that can still be put back; the server hears of it a few seconds later.
+  const undoneRef = useRef<Later<boolean> | null>(null);
+  // Undone turns of an adventure just left, still being saved.
+  const savingRef = useRef<Promise<unknown> | null>(null);
   const toast = useToast();
 
   // Each adventure has its own history and unsent action (adjusting state during render, per
@@ -193,6 +198,8 @@ export function DmChat({
     (async () => {
       setLoading(true);
       try {
+        await savingRef.current; // Or an adventure left and reopened shows its undone turn.
+        if (cancelled) return;
         const rows = await fetchStory(campaignId);
         if (cancelled) return;
         setMessages(toLog(rows));
@@ -209,6 +216,9 @@ export function DmChat({
       // Leaving mid-reply: stop listening, or this adventure's events land in the
       // next one. The server still finishes and saves the turn.
       abortRef.current?.abort();
+      const undone = undoneRef.current;
+      undoneRef.current = null;
+      if (undone) savingRef.current = undone.now();
     };
   }, [campaignId, toast]);
 
@@ -241,6 +251,7 @@ export function DmChat({
     if (!action || busy || pendingRef.current || !campaignId) return;
 
     sfx.wake();
+    if (undoneRef.current && !(await settleUndo())) return;
 
     const userId = `u-${Date.now()}`;
     const dmId = `a-${Date.now()}`;
@@ -482,11 +493,37 @@ export function DmChat({
     cancelSpeech();
   }
 
+  async function rewindOnServer(id: string, expected: string): Promise<string> {
+    const res = await fetch(`/api/campaigns/${id}/rewind`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expected }),
+      keepalive: true, // It may be sent as the page closes.
+    });
+    if (!res.ok) throw new Error("Rewind failed.");
+    const { lastUserAction } = (await res.json()) as {
+      lastUserAction: string | null;
+    };
+    return lastUserAction ?? expected;
+  }
+
+  /** An undone turn the server hasn't heard of yet must be gone before the next step. */
+  async function settleUndo(): Promise<boolean> {
+    if (!undoneRef.current) return true;
+    pendingRef.current = true;
+    try {
+      return await undoneRef.current.now();
+    } finally {
+      pendingRef.current = false;
+    }
+  }
+
   /** Strip the last user + last assistant from the local message list,
    *  hit the server rewind endpoint, and return the deleted user action
    *  text so callers can decide whether to replay it. */
   async function rewindLastTurn(): Promise<string | null> {
     if (!campaignId || busy || pendingRef.current) return null;
+    if (!(await settleUndo())) return null;
     // Optimistic: peel everything since the last user message off the local
     // list, and put it back if the server refuses.
     const before = messages;
@@ -497,16 +534,7 @@ export function DmChat({
     abortRef.current?.abort(); // The undone reply's picture.
     setMessages(before.slice(0, last));
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/rewind`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expected: item.content }),
-      });
-      if (!res.ok) throw new Error("Rewind failed.");
-      const { lastUserAction } = (await res.json()) as {
-        lastUserAction: string | null;
-      };
-      return lastUserAction ?? item.content;
+      return await rewindOnServer(campaignId, item.content);
     } catch (e) {
       setMessages(before);
       toast.error(e instanceof Error ? e.message : "Rewind failed.");
@@ -516,10 +544,44 @@ export function DmChat({
     }
   }
 
+  // Off the screen at once, and off the server when "Put it back" goes away.
   async function undo() {
-    await rewindLastTurn();
-    onCampaignChanged?.();
-    onStreamEnd?.();
+    if (!campaignId || busy || pendingRef.current) return;
+    if (!(await settleUndo())) return;
+    const before = messages;
+    const last = before.findLastIndex((x) => x.kind === "msg" && x.role === "user");
+    const item = before[last];
+    if (item?.kind !== "msg") return;
+    abortRef.current?.abort(); // The undone reply's picture.
+    setMessages(before.slice(0, last));
+    const undone = later(async () => {
+      hide();
+      try {
+        await rewindOnServer(campaignId, item.content);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Rewind failed.");
+        if (undoneRef.current === undone) {
+          undoneRef.current = null;
+          setMessages(before);
+        }
+        return false;
+      }
+      if (undoneRef.current === undone) {
+        undoneRef.current = null;
+        onStreamEnd?.();
+      }
+      onCampaignChanged?.();
+      return true;
+    });
+    const hide = toast.undoable("Turn undone.", {
+      label: "Put it back",
+      onClick: () => {
+        if (!undone.cancel()) return;
+        undoneRef.current = null;
+        setMessages(before);
+      },
+    });
+    undoneRef.current = undone;
   }
 
   async function retry() {
@@ -562,7 +624,7 @@ export function DmChat({
 
   return (
     <main className="flex-1 flex flex-col min-w-0">
-      <header className="px-3 sm:px-4 md:px-6 py-3 sm:py-4 border-b border-[var(--border)] flex items-center gap-2 sm:gap-3">
+      <header className="px-3 sm:px-4 md:px-6 py-2 sm:py-4 border-b border-[var(--border)] flex max-sm:flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3">
         <button
           onClick={onOpenSidebar}
           className="md:hidden -ml-2 w-(--tap) h-(--tap) shrink-0 flex items-center justify-center text-[var(--muted)] hover:text-zinc-100 rounded-(--r-md)"
@@ -570,14 +632,15 @@ export function DmChat({
         >
           <MenuIcon className="w-5 h-5" />
         </button>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-medium truncate">
+        {/* On a phone the title gets the first line to itself; the day and the buttons share the next (basis-28 is what pushes the day down there). */}
+        <div className="max-sm:contents min-w-0 flex-1">
+          <h2 className="max-sm:flex-1 max-sm:basis-[calc(100%-4rem)] min-w-0 text-sm font-medium break-words">
             {campaignId ? campaignTitle : "AI Dungeon Master"}
           </h2>
           {campaignId && world ? (
             <WorldChip world={world} />
           ) : (
-            <p className="text-xs text-[var(--muted)]">
+            <p className="max-sm:flex-1 max-sm:basis-28 text-xs text-[var(--muted)]">
               {campaignId ? (
                 "A foggy forest at dusk"
               ) : (
@@ -849,7 +912,7 @@ function WorldChip({ world }: { world: DmWorld }) {
     : 0;
   const beatNum = Math.min(world.current_beat + 1, Math.max(totalBeats, 1));
   return (
-    <div className="mt-0.5 text-xs text-[var(--muted)] flex items-center gap-1.5 flex-wrap">
+    <div className="max-sm:flex-1 max-sm:basis-28 min-w-0 mt-0.5 text-xs text-[var(--muted)] flex items-center gap-x-1.5 flex-wrap">
       <span className="text-[var(--accent)]">Day {world.day_count}</span>
       <span aria-hidden>·</span>
       <span className="font-mono tabular-nums">{formatTime(world.time_minutes)}</span>
@@ -970,14 +1033,14 @@ function CinematicView({
                   }
                 }}
                 rows={2}
-                className="w-full resize-none bg-zinc-900/50 border border-[var(--border)]
+                className="w-full resize-none field-sizing-content min-h-14 max-h-60 bg-zinc-900/50 border border-[var(--border)]
                            rounded-md px-2.5 py-1.5 text-sm max-sm:text-base text-zinc-100 outline-none
                            focus:border-[var(--accent)]/50"
               />
               <div className="flex items-center justify-end gap-2 text-xs">
                 <button
                   onClick={() => setEditing(false)}
-                  className="text-[var(--muted)] hover:text-zinc-200"
+                  className="min-h-(--tap) px-3 text-[var(--muted)] hover:text-zinc-200"
                 >
                   Cancel
                 </button>
@@ -987,7 +1050,7 @@ function CinematicView({
                     setEditing(false);
                   }}
                   disabled={!editText.trim() || busy}
-                  className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-zinc-950 font-medium
+                  className="min-h-(--tap) px-3 rounded-md bg-[var(--accent)] text-zinc-950 font-medium
                              hover:brightness-110 disabled:opacity-50"
                 >
                   Save & resend

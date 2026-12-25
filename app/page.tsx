@@ -7,6 +7,7 @@ import { ToastProvider, useToast } from "@/components/toast";
 import type { CampaignListItem, DmCharacter, DmWorld } from "@/lib/db";
 import type { ToolEvent } from "@/lib/tools";
 import { firstLoad } from "@/lib/first-load";
+import { later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
 import {
   NewAdventureForm,
@@ -61,6 +62,23 @@ function writeReturning(has: boolean) {
   }
 }
 
+// The adventure open last in this browser, so a reload comes back to it.
+const LAST_KEY = "aidm:last-open";
+function readLast(): string | null {
+  try {
+    return localStorage.getItem(LAST_KEY);
+  } catch {
+    return null;
+  }
+}
+function writeLast(id: string) {
+  try {
+    localStorage.setItem(LAST_KEY, id);
+  } catch {
+    // Storage blocked: a reload opens the newest adventure.
+  }
+}
+
 function PageInner() {
   const [campaigns, setCampaigns] = useState<CampaignListItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -74,10 +92,14 @@ function PageInner() {
   // false during SSR and hydration, so the server HTML (the landing form) always matches.
   const returning = useSyncExternalStore(noSubscribe, readReturning, () => false);
 
+  // Abandoned adventures the server may still list: Undo is still on offer.
+  const goneRef = useRef(new Set<string>());
+
   const refresh = useCallback(async () => {
     const res = await fetch("/api/campaigns", { cache: "no-store" });
     if (!res.ok) return;
-    const { campaigns } = (await res.json()) as { campaigns: CampaignListItem[] };
+    const body = (await res.json()) as { campaigns: CampaignListItem[] };
+    const campaigns = body.campaigns.filter((c) => !goneRef.current.has(c.id));
     setCampaigns(campaigns);
     return campaigns;
   }, []);
@@ -94,7 +116,8 @@ function PageInner() {
   useEffect(() => {
     initialLoad.current = (async () => {
       const list = await firstLoad(refresh, refreshUsage);
-      if (list && list.length > 0) setActiveId(list[0].id);
+      const last = readLast();
+      if (list && list.length > 0) setActiveId((list.find((c) => c.id === last) ?? list[0]).id);
       setLoading(false);
     })();
   }, [refresh, refreshUsage]);
@@ -117,6 +140,7 @@ function PageInner() {
   useEffect(() => {
     shownRef.current = activeId;
     if (!activeId) return;
+    writeLast(activeId);
     // A slow reply for the adventure just left must not replace this one's sheet.
     let cancelled = false;
     loadCharacter(activeId).then((c) => {
@@ -183,18 +207,47 @@ function PageInner() {
     }
   }
 
-  async function deleteCampaign(id: string) {
-    const previous = campaigns;
-    setCampaigns((c) => c.filter((x) => x.id !== id));
-    if (activeId === id) {
-      const next = previous.find((x) => x.id !== id);
-      setActiveId(next?.id ?? null);
-    }
-    const res = await fetch(`/api/campaigns/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!res?.ok) {
+  // Hidden at once, deleted for good when the Undo message goes away.
+  function deleteCampaign(gone: CampaignListItem) {
+    const wasActive = activeId === gone.id;
+    goneRef.current.add(gone.id);
+    setCampaigns((c) => c.filter((x) => x.id !== gone.id));
+    if (wasActive) setActiveId(campaigns.find((x) => x.id !== gone.id)?.id ?? null);
+    const putBack = () => {
+      goneRef.current.delete(gone.id);
+      setCampaigns((c) =>
+        [...c.filter((x) => x.id !== gone.id), gone].sort((x, y) => y.updated_at.localeCompare(x.updated_at)),
+      );
+    };
+    const removal = later(async () => {
+      hide();
+      const res = await fetch(`/api/campaigns/${gone.id}`, { method: "DELETE", keepalive: true }).catch(() => null);
+      if (res?.ok) return;
+      putBack();
       toast.error("Couldn't abandon adventure.");
-      setCampaigns(previous);
-    }
+    });
+    const hide = toast.undoable(`Abandoned "${gone.title}".`, {
+      label: "Undo",
+      onClick: () => {
+        if (!removal.cancel()) return;
+        putBack();
+        if (wasActive) setActiveId(gone.id);
+      },
+    });
+  }
+
+  async function renameCampaign(id: string, title: string) {
+    const rename = (to: string) => setCampaigns((c) => c.map((x) => (x.id === id ? { ...x, title: to } : x)));
+    const before = campaigns.find((x) => x.id === id)?.title ?? title;
+    rename(title);
+    const res = await fetch(`/api/campaigns/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    }).catch(() => null);
+    if (res?.ok) return;
+    rename(before);
+    toast.error("Couldn't rename the adventure.");
   }
 
   function onToolEvent(evt: ToolEvent) {
@@ -406,6 +459,7 @@ function PageInner() {
         }}
         onNew={newCampaign}
         onDelete={deleteCampaign}
+        onRename={renameCampaign}
         onClose={() => setSidebarOpen(false)}
         onCharacterUpdate={(next) => setCharacter(next)}
       />

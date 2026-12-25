@@ -18,13 +18,18 @@ type Toast = {
   id: number;
   severity: Severity;
   message: string;
+  action?: Action;
 };
+
+type Action = { label: string; onClick: () => void };
 
 type Ctx = {
   push: (severity: Severity, message: string) => void;
   success: (message: string) => void;
   error: (message: string) => void;
   info: (message: string) => void;
+  /** A message with a button, shown for the 5 seconds lib/later waits. Returns how to take it away early. */
+  undoable: (message: string, action: Action) => () => void;
 };
 
 const ToastCtx = createContext<Ctx | null>(null);
@@ -40,17 +45,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const idRef = useRef(0);
   const mounted = useIsClient();
 
-  const push = useCallback((severity: Severity, message: string) => {
-    const id = ++idRef.current;
-    setToasts((m) => [...m, { id, severity, message }]);
-    window.setTimeout(() => {
-      setToasts((m) => m.filter((t) => t.id !== id));
-    }, 4000);
-  }, []);
-
   const dismiss = useCallback((id: number) => {
     setToasts((m) => m.filter((t) => t.id !== id));
   }, []);
+
+  const push = useCallback((severity: Severity, message: string, action?: Action) => {
+    const id = ++idRef.current;
+    setToasts((m) => [...m, { id, severity, message, action }]);
+    window.setTimeout(() => {
+      dismiss(id);
+    }, action ? 5000 : 4000);
+    return id;
+  }, [dismiss]);
 
   // Stable identity: effects depend on it, and a fresh object per toast made a
   // failed story load toast, reload, fail and toast again without end.
@@ -60,8 +66,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       success: (m) => push("success", m),
       error: (m) => push("error", m),
       info: (m) => push("info", m),
+      undoable: (m, action) => {
+        const id = push("info", m, action);
+        return () => dismiss(id);
+      },
     }),
-    [push],
+    [push, dismiss],
   );
 
   return (
@@ -69,7 +79,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {mounted &&
         createPortal(
-          <div className="fixed z-[60] bottom-4 right-4 flex flex-col gap-2 max-w-[min(360px,calc(100vw-2rem))]">
+          // Above the composer: at the very bottom it covered the Send button.
+          <div role="status" aria-live="polite" className="fixed z-[60] bottom-32 right-4 flex flex-col gap-2 max-w-[min(360px,calc(100vw-2rem))]">
             {toasts.map((t) => (
               <div
                 key={t.id}
@@ -81,17 +92,28 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   className="pointer-events-none absolute inset-x-0 top-0 h-px"
                   style={{ background: accentFor(t.severity) }}
                 />
-                <div className="flex items-start gap-3 pl-4 pr-2 py-3">
+                <div className="flex items-center gap-3 pl-4 pr-1 py-1">
                   <span
-                    className="mt-1 w-1.5 h-1.5 rounded-full shrink-0"
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ background: dotFor(t.severity) }}
                   />
-                  <p className="flex-1 text-xs leading-relaxed text-zinc-200">
+                  <p className="flex-1 min-w-0 py-2 text-sm break-words text-zinc-200">
                     {t.message}
                   </p>
+                  {t.action && (
+                    <button
+                      onClick={() => {
+                        t.action?.onClick();
+                        dismiss(t.id);
+                      }}
+                      className="shrink-0 min-h-(--tap) px-3 text-sm font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      {t.action.label}
+                    </button>
+                  )}
                   <button
                     onClick={() => dismiss(t.id)}
-                    className="text-zinc-500 hover:text-zinc-200 transition-colors -mt-0.5"
+                    className="shrink-0 w-(--tap) h-(--tap) flex items-center justify-center text-zinc-400 hover:text-zinc-200 transition-colors"
                     aria-label="Dismiss"
                   >
                     <CloseIcon className="w-3.5 h-3.5" />

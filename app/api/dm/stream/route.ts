@@ -18,7 +18,7 @@ import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
 import { fallbackImage, generateScene } from "@/lib/imagegen";
 import { sseStream } from "@/lib/sse";
-import { streamText } from "@/lib/turn-text";
+import { autoTitle, streamText, UNTITLED } from "@/lib/turn-text";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -118,12 +118,9 @@ export async function POST(req: Request) {
     });
   }
 
-  // Auto-title on first action.
-  let nextTitle: string | null = null;
-  if ((priorUserCount ?? 0) === 0) {
-    const titled = action.trim().replace(/\s+/g, " ").slice(0, 60);
-    if (titled.length > 0) nextTitle = titled;
-  }
+  // Auto-title on first action, unless the player already gave it a name.
+  const nextTitle =
+    (priorUserCount ?? 0) === 0 && campaign.title === UNTITLED ? autoTitle(action) || null : null;
   // Three independent steps, run together to save round trips before the
   // first token:
   // - bump updated_at (and the auto-title);

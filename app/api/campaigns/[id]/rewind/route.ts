@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
-import { lastTurn } from "@/lib/turn-text";
+import { autoTitle, lastTurn, UNTITLED } from "@/lib/turn-text";
 
 export const runtime = "nodejs";
 
@@ -34,7 +34,7 @@ export async function POST(
   const admin = db();
   const { data: own } = await admin
     .from("dm_campaigns")
-    .select("id, summary_through_message_id")
+    .select("id, title, summary_through_message_id")
     .eq("id", id)
     .eq("user_id", userId)
     .single();
@@ -70,10 +70,15 @@ export async function POST(
   // Undoing past the recap: it still tells the undone turns, so drop it. The next
   // turn sends or re-summarizes the full history, like a fork before the recap.
   const inRecap = turn.ids.some((t) => t <= (own.summary_through_message_id ?? 0));
+  // Its very first action undone: the name that came from it goes too (a name the player chose stays).
+  const rest = (recent ?? []).filter((r) => !turn.ids.includes(r.id));
+  const unnamed =
+    (recent ?? []).length < 6 && !rest.some((r) => r.role === "user") && own.title === autoTitle(turn.action);
   await admin
     .from("dm_campaigns")
     .update({
       updated_at: new Date().toISOString(),
+      ...(unnamed ? { title: UNTITLED } : {}),
       ...(inRecap ? { summary: null, summary_through_message_id: null } : {}),
     })
     .eq("id", id);

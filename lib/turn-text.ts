@@ -2,6 +2,12 @@ import type Anthropic from "@anthropic-ai/sdk";
 
 type Row = { id: number; role: string; content: string };
 
+/** What an adventure is called until the player's first action, or a rename. */
+export const UNTITLED = "A new adventure";
+
+/** The name an adventure gets from its first action. */
+export const autoTitle = (action: string) => action.trim().replace(/\s+/g, " ").slice(0, 60);
+
 /**
  * The rows of the last turn: trailing assistant rows, then the user row that
  * prompted them. `rows` is newest first. Null when there is no user turn yet,
