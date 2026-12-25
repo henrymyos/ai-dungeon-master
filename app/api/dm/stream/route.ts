@@ -24,7 +24,7 @@ import { autoTitle, streamText, UNTITLED } from "@/lib/turn-text";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// Stop runaway bots from torching Anthropic + Together credits. Generous
+// Stop runaway bots from torching Anthropic credits. Generous
 // enough that a real player won't notice.
 const STREAM_LIMIT = 40;
 const STREAM_WINDOW_MS = 60 * 60 * 1000;

@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { db, type DmCharacter, type DmStatus, type InventoryItem } from "@/lib/db";
-import { hash, storeImage, togetherImage } from "@/lib/together-image";
+import { hash, PICTURE_HOST, pictureUrl, storeImage } from "@/lib/pictures";
 
 const WIDTH = 512;
 const HEIGHT = 640;
@@ -18,7 +18,7 @@ const CLASS_FRAME: Record<string, string> = {
 };
 
 /** What the portrait shows. Its hash is the cache key, so only a visible change
- *  pays for a new image (every new image also draws a new face). */
+ *  asks for a new image. */
 export function buildPrompt(
   character: Pick<DmCharacter, "name" | "class" | "inventory">,
   statuses: Pick<DmStatus, "name" | "kind" | "description">[],
@@ -45,6 +45,9 @@ export function buildPrompt(
   return parts.join(", ");
 }
 
+/** False for a missing portrait and for one the browser still has to draw itself. */
+export const isStored = (url: string | null): boolean => !!url && !url.startsWith(PICTURE_HOST);
+
 /** Items we'll bias toward including in the prompt. Skips abstract things
  *  like "memory of a friend" or single-use consumables. */
 function looksWearableOrCarried(i: InventoryItem): boolean {
@@ -56,16 +59,12 @@ function looksWearableOrCarried(i: InventoryItem): boolean {
 }
 
 /**
- * Regenerate the character's portrait if what it shows has changed. Returns
- * the public URL of the (possibly new) portrait, or null if generation is
- * unavailable. Best-effort — on any failure we leave the existing portrait_url
- * alone.
+ * Regenerate the character's portrait if what it shows has changed, or if the
+ * last one couldn't be stored. Returns its address, or null without a character.
  */
 export async function refreshPortraitIfStale(
   campaignId: string,
 ): Promise<string | null> {
-  const apiKey = process.env.TOGETHER_API_KEY;
-  if (!apiKey) return null;
   const admin = db();
 
   const { data: ch } = await admin
@@ -91,7 +90,7 @@ export async function refreshPortraitIfStale(
   };
   const prompt = buildPrompt(character, statuses);
   const sig = hash(prompt);
-  if (sig === ch.portrait_hash && ch.portrait_url) return ch.portrait_url as string;
+  if (sig === ch.portrait_hash && isStored(ch.portrait_url)) return ch.portrait_url as string;
 
   const bucket = admin.storage.from("portraits");
   const path = `${campaignId}/${sig}.jpg`;
@@ -112,10 +111,9 @@ export async function refreshPortraitIfStale(
     }
   } catch {}
 
-  const tempUrl = await togetherImage(apiKey, prompt + STYLE_SUFFIX, WIDTH, HEIGHT, "Portrait");
-  if (!tempUrl) return ch.portrait_url ?? null;
-  const url = await storeImage(bucket, path, tempUrl, "Portrait");
-  if (!url) return tempUrl;
+  // One seed per adventure, so new gear doesn't come with a new face.
+  const drawUrl = pictureUrl(prompt + STYLE_SUFFIX, WIDTH, HEIGHT, campaignId);
+  const url = (await storeImage(bucket, path, drawUrl, "Portrait")) ?? drawUrl;
   await admin
     .from("dm_characters")
     .update({ portrait_url: url, portrait_hash: sig })
@@ -124,7 +122,7 @@ export async function refreshPortraitIfStale(
 }
 
 /** Fire-and-forget wrapper: never awaited from request paths, so the
- *  stream isn't blocked on FLUX. Errors are swallowed. after() keeps the
+ *  stream isn't blocked on the drawing. Errors are swallowed. after() keeps the
  *  function alive until the portrait is saved; without it the host may freeze
  *  the instance as soon as the response ends. */
 export function refreshPortraitInBackground(campaignId: string): void {
@@ -137,7 +135,7 @@ const running = new Map<string, { again: boolean }>();
 
 /** Runs `job` for `key` unless one is already running. The client polls
  *  every 3 s until a portrait exists, and each poll used to start another
- *  paid FLUX call. A request that arrives mid-run queues one rerun, so a
+ *  drawing. A request that arrives mid-run queues one rerun, so a
  *  gear change during generation still gets picked up (the rerun is a
  *  cheap no-op when the signature hasn't changed). Returns the new run, or
  *  null when it joined one already going. */

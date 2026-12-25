@@ -2,13 +2,13 @@
 
 A text-adventure dungeon master powered by Claude. Type what you do; the world responds with streaming second-person narration, illustrated scenes, a persistent character, a living world full of NPCs, and a hidden 3-act story arc that adapts to your choices.
 
-Built on Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 · Anthropic Claude (Haiku 4.5) · Together AI (FLUX-schnell) · Supabase (Postgres + Storage).
+Built on Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 · Anthropic Claude (Haiku 4.5) · Pollinations (images) · Supabase (Postgres + Storage).
 
 > **Live demo:** [ai-dungeon-master-zeta.vercel.app](https://ai-dungeon-master-zeta.vercel.app/)
 
 ## What it does
 
-You type an action. Claude streams a few paragraphs of vivid narration. Behind the scenes it's calling a fleet of structured tools — rolling dice, taking your HP, putting items in your pack, recording the NPCs you've met, advancing the in-world clock, generating a scene illustration through FLUX, and quietly pushing you through the next beat of a hidden 3-act arc that was generated when you started the campaign.
+You type an action. Claude streams a few paragraphs of vivid narration. Behind the scenes it's calling a fleet of structured tools — rolling dice, taking your HP, putting items in your pack, recording the NPCs you've met, advancing the in-world clock, generating a scene illustration, and quietly pushing you through the next beat of a hidden 3-act arc that was generated when you started the campaign.
 
 Finishing a quest raises the skill it leaned on. Your character sheet, world state, quest log, and a per-character portrait that adapts to your gear all live in a left sidebar. Everything persists across reloads.
 
@@ -24,7 +24,7 @@ Finishing a quest raises the skill it leaned on. Your character sheet, world sta
 ### Character
 - Five starting classes (Wanderer, Fighter, Rogue, Mage, Ranger) with preset HP, attributes, skills, and starting gear.
 - **HP bar that ramps smoothly through HSL** from green (full) to amber to red (low), pulsing under 30%.
-- **Generative character portraits** — FLUX-schnell builds a head-and-shoulders portrait from class + currently-carried gear + visible status effects. Signature-hashed so identical loadouts share an image; new gear triggers a fresh portrait in the background.
+- **Generative character portraits** — Pollinations draws a head-and-shoulders portrait from class + currently-carried gear + visible status effects. Signature-hashed so identical loadouts share an image; new gear triggers a fresh portrait in the background.
 - Status effects (buffs, debuffs, conditions, injuries) with expiry timers tied to in-world minutes.
 
 ### World
@@ -41,7 +41,7 @@ Finishing a quest raises the skill it leaned on. Your character sheet, world sta
 - **Undo, Retry and Edit** take back what the turn did to the character and world too: HP, items, skills, clock, fights, people, places, lore and quests.
 
 ### Sensory
-- **Scene illustrations** via Together AI FLUX-schnell (~1–3s per image), cached permanently in Supabase Storage by prompt hash.
+- **Scene illustrations** drawn by Pollinations (free, no key, ~3–5 s), kept in Supabase Storage by prompt hash. It allows one picture every 45 s per network, so when the server is refused the reader's browser draws it instead and asks again until it gets through.
 - **Cinematic mode** (default) — full-width scene image is primary, chat collapses to a toggle.
 - **Browser TTS** with voice picking + `voiceschanged` event handling.
 - **Procedural ambient audio** generated in Web Audio (brown-noise + biquad + LFO), with 5 mood configs and crossfade.
@@ -61,16 +61,16 @@ A few pieces that I think are interesting beyond "AI app glued together":
 
 **Tool execution with optimistic UI.** When the DM calls `add_item`, the server emits a `tool_event` over SSE *before* the Supabase write returns, so the inventory pill shows up in the sidebar instantly. The actual DB mutation runs in parallel; on stream end the client refetches authoritative state.
 
-**Portrait signature hashing.** Regenerating a portrait every turn would burn ~$0.003 per turn pointlessly. Instead, a stable signature hash of `class + name + sorted inventory + sorted statuses` is computed; only when that hash changes does FLUX get called. The hash also doubles as the storage path, so identical signatures share a single cached image.
+**Portrait signature hashing.** A new portrait every turn would be wasted work. Instead, the portrait's prompt (class, name, visible gear, injuries and buffs) is hashed, and only a changed hash asks for a new picture. The hash is also the storage path, so identical looks share one stored image.
 
 **Sliding-window summarization with a cursor.** A `summary_through_message_id` column tracks how far the summarized state extends. New turns from beyond that cursor are included verbatim; older ones are folded into a single summary block via a separate Claude call when the window grows past a threshold. Keeps token cost flat for arbitrarily long campaigns.
 
-**Background-fired heavy work.** Portrait regen, story-arc generation, and scene illustration all fire as un-awaited promises from the request path, so the SSE stream never blocks on a 2–3s FLUX call. Clients pick up the results via polling or the next-turn refetch.
+**Background-fired heavy work.** Portrait regen, story-arc generation, and scene illustration all fire as un-awaited promises from the request path, so the SSE stream never blocks on a picture. Clients pick up the results via polling or the next-turn refetch.
 
 ## Tech stack rationale
 
 - **Claude Haiku 4.5** for narration + tool calls — fast enough for streaming, ~$0.0003 per turn at typical context, vivid prose. Sonnet would be richer but ~10× the cost.
-- **Together AI FLUX-schnell** for images. ~$0.003 per image at 768×432 in 1–3s, vs ~60–90s on free Pollinations. Worth the cost.
+- **Pollinations** for images: free and keyless. Together AI drew them until it took its image models off the serverless API in August 2026.
 - **Supabase** for Postgres (campaigns, characters, world tables) + Storage (cached portraits + scenes). Service-role admin key on the server, anon key in the browser.
 - **Tailwind v4** with `var(--accent)` driving the warm-amber palette throughout.
 - **rAF-batched streaming reader** — the same pattern from my Paper Summarizer project: each token push only queues a re-render on the next animation frame, never per token.
@@ -96,7 +96,6 @@ ANTHROPIC_API_KEY=             # console.anthropic.com/settings/keys
 NEXT_PUBLIC_SUPABASE_URL=      # any Supabase project URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY= # safe to expose
 SUPABASE_SERVICE_ROLE_KEY=     # server-only, never expose
-TOGETHER_API_KEY=              # api.together.xyz/settings/api-keys (optional — falls back to Pollinations)
 ```
 
 ### Database schema
@@ -114,13 +113,13 @@ The app is designed for Vercel:
 3. Add the five environment variables above in **Project Settings → Environment Variables**.
 4. Deploy.
 
-**Before going public:** set spending caps on all three provider dashboards (Anthropic, Together AI, Supabase). The in-memory rate limit is best-effort — across Vercel's serverless instance pool it leaks a bit, so it's not a substitute for hard provider-side caps.
+**Before going public:** set spending caps on both provider dashboards (Anthropic, Supabase). The in-memory rate limit is best-effort — across Vercel's serverless instance pool it leaks a bit, so it's not a substitute for hard provider-side caps.
 
 ## Limitations
 
 - **No auth.** Identity is a visitor cookie. Clearing cookies or switching browsers means starting over.
 - **In-memory rate limit doesn't survive cold starts.** Real production protection would need Supabase- or Redis-backed counters.
-- **No character continuity across portraits.** FLUX is stateless, so a class change generates a brand-new face rather than the same face wearing different gear.
+- **Loose character continuity across portraits.** The seed stays the same for an adventure, which keeps the face close when the gear changes, but nothing guarantees it.
 
 ## License
 

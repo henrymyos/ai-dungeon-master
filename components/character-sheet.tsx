@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
+import { usePicture } from "@/lib/use-picture";
 import type { DmCharacter, DmStatus, StatusKind } from "@/lib/db";
 import { CloseIcon } from "@/components/icons";
 
@@ -56,7 +57,7 @@ export function CharacterSheet({
   return (
     <div className="border-t border-[var(--border)] px-4 py-3 space-y-2.5 text-xs">
       <div className="flex items-start gap-3">
-        <Portrait url={character.portrait_url} name={character.name} />
+        <Portrait key={character.portrait_url} url={character.portrait_url} name={character.name} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
@@ -166,20 +167,24 @@ export function CharacterSheet({
 }
 
 function Portrait({ url, name }: { url: string | null; name: string }) {
+  const { status, tries, onLoad, onError } = usePicture(url);
   return (
     <div
       className="relative w-14 h-16 shrink-0 rounded-md overflow-hidden border border-[var(--border)]
                  bg-gradient-to-br from-[#1a1410] to-[#0c0907]"
     >
-      {url ? (
+      {url && status !== "waiting" && status !== "failed" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          key={tries}
           src={url}
+          onLoad={onLoad}
+          onError={onError}
           alt={`Portrait of ${name}`}
           className="w-full h-full object-cover"
         />
       ) : (
-        <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#2a1f15] via-[#1a1410] to-[#0c0907]" />
+        <div className={`${status === "failed" ? "" : "animate-pulse "}absolute inset-0 bg-gradient-to-br from-[#2a1f15] via-[#1a1410] to-[#0c0907]`} />
       )}
       <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-[var(--accent)]/15" />
     </div>
