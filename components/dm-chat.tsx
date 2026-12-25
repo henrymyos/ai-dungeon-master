@@ -789,6 +789,23 @@ export function DmChat({
                 </li>
               );
             })}
+            {!busy && messages.some((m) => m.kind === "msg" && m.role === "user") && (
+              <li className="flex justify-end gap-2 text-sm text-[var(--muted)]">
+                <button
+                  onClick={undo}
+                  className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-zinc-100"
+                >
+                  Undo last turn
+                </button>
+                <button
+                  onClick={retry}
+                  title="Reroll the DM's response with the same action"
+                  className="min-h-(--tap) rounded-full border border-[var(--border)] px-4 hover:text-[var(--accent)]"
+                >
+                  Retry
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>
