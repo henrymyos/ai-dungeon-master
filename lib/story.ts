@@ -1,4 +1,5 @@
 import type { DmMessageRow } from "@/lib/db";
+import { stripMarkdown } from "@/lib/speech";
 
 export async function fetchStory(campaignId: string, signal?: AbortSignal): Promise<DmMessageRow[]> {
   const res = await fetch(`/api/campaigns/${campaignId}/messages`, { cache: "no-store", signal });
@@ -32,3 +33,25 @@ export async function lateReply(
   }
   return null;
 }
+
+// stripMarkdown is for reading aloud, so it drops list marks; on paper "2." still matters.
+const plainLine = (line: string) => {
+  const mark = line.match(/^\s*(?:[-*+]|\d+[.)])\s+/)?.[0].trim();
+  const words = stripMarkdown(line);
+  return mark && words ? `${mark} ${words}` : words;
+};
+
+/** The whole story as a plain text file: the player's actions behind "> ", the DM's words
+ *  without markdown marks, a blank line between paragraphs. */
+export function storyText(title: string, rows: Pick<DmMessageRow, "role" | "content">[]): string {
+  const parts = rows.map((r) =>
+    r.role === "user"
+      ? `> ${r.content.trim()}`
+      : r.content.split(/\n+/).map(plainLine).filter(Boolean).join("\n\n"),
+  );
+  return [title, ...parts].filter(Boolean).join("\n\n") + "\n";
+}
+
+/** A title as a file name every system accepts. */
+export const storyFileName = (title: string) =>
+  `${title.replace(/[^\p{L}\p{N} '-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim() || "My adventure"}.txt`;
