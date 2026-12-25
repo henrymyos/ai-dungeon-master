@@ -136,7 +136,7 @@ export type DmMessageRow = {
   campaign_id: string;
   role: "user" | "assistant";
   content: string;
-  scene: DmScene | null;
+  scene: DmScene | null; // on a player's row the database keeps an undo note here (lib/before-turn.ts)
   created_at: string;
 };
 
