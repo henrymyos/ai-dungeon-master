@@ -143,6 +143,16 @@ test("the DM is sent the 12 newest lore facts, however many the panel shows", ()
   assert.ok(prompt.includes("fact 0.") && !prompt.includes("fact 12."));
 });
 
+test("an older lore fact comes back when the player brings it up, and only then", () => {
+  const facts = [...Array.from({ length: 30 }, (_, i) => `Guard ${i} walks with the watch.`), "The baron's brother drowned at Elmsford."];
+  const lore = facts.map((fact, id) => ({ id, campaign_id: "c", fact, created_at: "" })) as DmWorld["lore"];
+  const at = (action: string) => worldStateForPrompt({ ...base, lore }, action).match(/^- .*/gm) ?? [];
+  // Best match first, ahead of the facts that only share "with".
+  assert.equal(at("I walk with Mira and ask about the baron's brother")[12], "- The baron's brother drowned at Elmsford.");
+  assert.equal(at("I walk with Mira").length, 18);
+  assert.equal(at("I open it").length, 12);
+});
+
 test("the DM is told about the 8 last closed quests, and nothing when none are", () => {
   const quests = Array.from({ length: 12 }, (_, i) => ({ name: `job ${i}.`, description: "", status: "failed" })) as DmWorld["quests"];
   assert.equal(worldStateForPrompt({ ...base, quests }).match(/- job \d+\. \(failed\)/g)?.length, 8);

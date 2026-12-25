@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { executeTool, numberTwins, pickEnemy, trainSkill } from "../lib/tools";
+import { executeTool, findItem, numberTwins, pickEnemy, trainSkill } from "../lib/tools";
 import { loadDmContext } from "../lib/summarize";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
@@ -54,6 +54,28 @@ test("a price over 999 is checked and paid in full", async (t) => {
   purse = 2000;
   await pay();
   assert.deepEqual(inventories, [[{ item: "Gold coins", quantity: 500 }]]);
+});
+
+test("a reward over 999 pays in full, onto the pile the player already has", async (t) => {
+  const inventories: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    if (init?.method === "PATCH") inventories.push(JSON.parse(String(init.body)).inventory);
+    return Response.json({ inventory: [{ item: "Gold coin", quantity: 5 }] });
+  });
+  // As above, the result isn't checked: the portrait redraw needs a live request.
+  await executeTool("add_item", { item: "gold coins", quantity: 1500 }, "11111111-1111-4111-8111-111111111111").catch(() => {});
+  assert.deepEqual(inventories, [[{ item: "Gold coin", quantity: 1505 }]]);
+});
+
+test("findItem takes singular for plural, the exact name first, and never another item", () => {
+  const pack = ["Arrow", "Pine torch", "Healing berries", "Axe", "Silver key", "Potion of healing", "Glass vial", "Torches"].map((item) => ({ item, quantity: 1 }));
+  const find = (name: string) => findItem(pack, name)?.item;
+  assert.deepEqual(
+    ["arrows", "pine torches", "Healing berry", "axes", "Silver keys", "potions of healing", "glass vials", "torch"].map(find),
+    ["Arrow", "Pine torch", "Healing berries", "Axe", "Silver key", "Potion of healing", "Glass vial", "Torches"],
+  );
+  for (const other of ["Fire arrow", "Key", "Glass", "Potion", ""]) assert.equal(find(other), undefined, other);
+  assert.equal(findItem([{ item: "Arrows", quantity: 5 }, { item: "Arrow", quantity: 20 }], "arrow")?.quantity, 20);
 });
 
 test("a skill roll whose skill can't be read fails instead of dropping the bonus", async (t) => {
