@@ -6,7 +6,6 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "stub";
 process.env.ANTHROPIC_API_KEY = "stub";
 process.env.DEFAULT_USER_ID = "22222222-2222-4222-8222-222222222222";
-delete process.env.TOGETHER_API_KEY;
 const id = "11111111-1111-4111-8111-111111111111";
 const since = "2026-12-25T08:00:00+00:00";
 

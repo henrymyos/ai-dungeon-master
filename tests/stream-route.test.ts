@@ -6,7 +6,6 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.test";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "stub";
 process.env.ANTHROPIC_API_KEY = "stub";
 process.env.DEFAULT_USER_ID = "22222222-2222-4222-8222-222222222222";
-delete process.env.TOGETHER_API_KEY;
 
 const sse = (events: { type: string }[]) =>
   new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
@@ -253,9 +252,13 @@ test("the reply is handed over before its picture is drawn, and the picture is s
   drawing();
   for (let r = await reader.read(); !r.done; r = await reader.read()) body += new TextDecoder().decode(r.value);
   assert.match(body, /set_scene/);
-  assert.equal(patched.length, 1);
-  assert.match(patched[0].url, /id=eq\.7/);
-  assert.equal(JSON.parse(patched[0].body).scene.location, "Keep");
+  assert.equal(patched.length, 2, "then once more with the stored picture");
+  for (const p of patched) {
+    assert.match(p.url, /id=eq\.7/);
+    assert.equal(JSON.parse(p.body).scene.location, "Keep");
+  }
+  assert.match(JSON.parse(patched[0].body).scene.image_url, /pollinations/);
+  assert.match(JSON.parse(patched[1].body).scene.image_url, /\/storage\/.+\/scenes\//);
 });
 
 test("a reply saved while its set_scene picture is drawn already has the place and mood", async (t) => {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt } from "../lib/portrait";
+import { buildPrompt, isStored } from "../lib/portrait";
+import { pictureUrl } from "../lib/pictures";
 
 const hero = (...items: string[]) => ({
   name: "Mara",
@@ -15,4 +16,10 @@ test("the portrait prompt only changes when something visible does", () => {
   assert.notEqual(buildPrompt(hero("Iron sword", "Round shield"), []), before);
   assert.notEqual(buildPrompt(hero("Iron sword"), [{ name: "Broken Arm", kind: "injury", description: "" }]), before);
   assert.notEqual(buildPrompt({ ...hero("Iron sword"), name: "Rook" }, []), before);
+});
+
+test("a portrait the server couldn't store is tried again, a stored one is not", () => {
+  assert.equal(isStored(null), false);
+  assert.equal(isStored(pictureUrl("Mara", 1, 1, "a")), false);
+  assert.equal(isStored("https://x.supabase.co/storage/v1/object/public/portraits/a/b.jpg"), true);
 });

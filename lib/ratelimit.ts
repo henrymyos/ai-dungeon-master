@@ -8,7 +8,7 @@ import "server-only";
  * NOTE: Vercel serverless functions don't share memory across instances,
  * so this is best-effort — a burst across cold starts can leak past the
  * cap. For a portfolio demo that's fine; the goal is to stop a single
- * bot from racking up $50 of Anthropic + Together credits overnight, not
+ * bot from racking up $50 of Anthropic credits overnight, not
  * to enforce a strict per-second SLA. Swap to a Supabase-backed counter
  * if you need real durability.
  */

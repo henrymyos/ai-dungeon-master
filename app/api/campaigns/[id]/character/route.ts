@@ -6,12 +6,12 @@ import {
   type DmCharacter,
 } from "@/lib/db";
 import { getUserId } from "@/lib/user";
-import { refreshPortraitInBackground } from "@/lib/portrait";
+import { isStored, refreshPortraitInBackground } from "@/lib/portrait";
 import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
-// Name/class edits regenerate the portrait (a paid Together image per new
+// Name/class edits regenerate the portrait (a new image per new
 // signature), so they get their own cap like turns and new adventures.
 const PORTRAIT_LIMIT = 20;
 const PORTRAIT_WINDOW_MS = 60 * 60 * 1000;
@@ -47,11 +47,11 @@ export async function GET(
   if (error || !data)
     return NextResponse.json({ error: "Character missing" }, { status: 404 });
 
-  // Lazy backfill: any character that doesn't have a portrait yet (older
-  // campaigns, or a previous regen attempt that failed) gets one kicked
+  // Lazy backfill: any character without a stored portrait (older campaigns,
+  // or a drawing that was refused) gets one kicked
   // off the moment the client polls. The poll loop in app/page.tsx will
   // pick up the new URL on its next tick.
-  if (!data.portrait_url) refreshPortraitInBackground(id);
+  if (!isStored(data.portrait_url)) refreshPortraitInBackground(id);
 
   return NextResponse.json({ character: data as DmCharacter });
 }
