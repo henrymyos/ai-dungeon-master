@@ -79,9 +79,10 @@ export function NewAdventureForm({
   const dirty = !!(name || scenario || backstory || cls !== EMPTY.cls);
   const [submitting, setSubmitting] = useState(false);
   const mounted = useIsClient();
-  // Read on the first client render after hydration, so the server HTML (an empty form) matches.
+  // Read on the first client render after hydration, so the server HTML (an empty form) matches. The
+  // dialog waits until it opens: the landing form it replaces may still be starting its adventure.
   const [read, setRead] = useState(false);
-  if (mounted && !read) {
+  if (mounted && (inline || open) && !read) {
     setRead(true);
     setForm(readForm());
   }
