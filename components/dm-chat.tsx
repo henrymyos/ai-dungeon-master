@@ -25,7 +25,7 @@ import { ambient } from "@/lib/ambient";
 import { readDraft, saveDraft } from "@/lib/draft";
 import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
-import { fetchStory, lateReply } from "@/lib/story";
+import { fetchStory, lateReply, storyFileName, storyText } from "@/lib/story";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -732,6 +732,7 @@ export function DmChat({
         <ShareModal
           open={shareOpen}
           campaignId={campaignId}
+          campaignTitle={campaignTitle}
           shareToken={shareToken}
           onClose={() => setShareOpen(false)}
           onChange={onShareTokenChanged ?? (() => {})}
@@ -1268,12 +1269,14 @@ function ScenePlaceholder() {
 function ShareModal({
   open,
   campaignId,
+  campaignTitle,
   shareToken,
   onClose,
   onChange,
 }: {
   open: boolean;
   campaignId: string;
+  campaignTitle: string;
   shareToken: string | null;
   onClose: () => void;
   onChange: () => void;
@@ -1341,6 +1344,23 @@ function ShareModal({
     }
   }
 
+  async function save() {
+    setBusy(true);
+    try {
+      // The server's copy, not the screen's: a reply still being written is left out whole.
+      const text = storyText(campaignTitle, await fetchStory(campaignId));
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      link.download = storyFileName(campaignTitle);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // Safari reads it after the click.
+    } catch {
+      toast.error("Couldn't save the story. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div
       ref={dialogRef}
@@ -1403,6 +1423,13 @@ function ShareModal({
               {busy ? "Creating…" : "Create share link"}
             </button>
           )}
+          <button
+            disabled={busy}
+            onClick={save}
+            className="w-full min-h-(--tap) px-3 py-2 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
+          >
+            Save the story as a text file
+          </button>
         </div>
       </div>
     </div>

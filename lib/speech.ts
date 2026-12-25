@@ -107,7 +107,7 @@ export function stripMarkdown(text: string): string {
     .replace(/^\s*>+\s?/gm, "")
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, "")
     .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/\*(.+?)\*/g, "$1")
+    .replace(/\*(\S(?:.*?\S)?)\*/g, "$1")
     .replace(/(^|\W)__(.+?)__(?=\W|$)/g, "$1$2")
     .replace(/(^|\W)_(.+?)_(?=\W|$)/g, "$1$2")
     .replace(/~~(.+?)~~/g, "$1")
