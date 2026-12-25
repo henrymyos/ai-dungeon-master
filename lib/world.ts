@@ -12,8 +12,9 @@ import {
   type StoryArc,
 } from "@/lib/db";
 
-// The DM gets the newest facts, to keep the prompt small; the World panel lists them all.
+// The DM gets the newest facts and older ones the player brings up, to keep the prompt small; the World panel lists them all.
 const RECENT_LORE_LIMIT = 12;
+const RECALLED_LORE_LIMIT = 6;
 const CLOSED_QUEST_LIMIT = 8;
 
 /** Throws when a read fails: a world with gaps would make the DM forget people, a fight or a wound. */
@@ -182,6 +183,22 @@ export function inPlay<T extends { name: string }>(rows: T[], action: string): T
   return [...rows.slice(0, KNOWN_LIMIT), ...named.slice(0, KNOWN_LIMIT)];
 }
 
+/** Older facts the player's words touch on, best match first: ask about the baron's
+ *  brother forty turns on and the DM would make one up. A word many facts share
+ *  ("with", "from") counts for little. */
+export function recalledLore(facts: string[], action: string): string[] {
+  const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
+  const said = words(action);
+  const known = facts.map((fact) => ({ fact, hits: [...words(fact)].filter((w) => said.has(w)) }));
+  const shared = (w: string) => known.filter((k) => k.hits.includes(w)).length;
+  return known
+    .filter((k) => k.hits.length)
+    .map((k) => ({ ...k, score: k.hits.reduce((n, w) => n + 1 / shared(w), 0) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, RECALLED_LORE_LIMIT)
+    .map((k) => k.fact);
+}
+
 export function worldStateForPrompt(world: DmWorld, action = ""): string {
   const lines: string[] = ["## Current world state"];
   lines.push(
@@ -273,8 +290,12 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
   if (world.lore.length > 0) {
     lines.push("");
     lines.push("Established lore (don't contradict):");
-    for (const f of world.lore.slice(0, RECENT_LORE_LIMIT)) {
-      lines.push(`- ${f.fact}`);
+    const facts = world.lore.map((f) => f.fact);
+    for (const fact of [
+      ...facts.slice(0, RECENT_LORE_LIMIT),
+      ...recalledLore(facts.slice(RECENT_LORE_LIMIT), action),
+    ]) {
+      lines.push(`- ${fact}`);
     }
   }
 

@@ -127,6 +127,14 @@ export function pickByName<T extends { name: string }>(
   return rows?.find((r) => r.name.toLowerCase() === want) ?? null;
 }
 
+/** The stack the DM means: exact name first, then singular or plural ("Arrows" for the
+ *  Ranger's "Arrow"), or a found arrow starts a second pile that can't be shot. */
+export function findItem(inv: InventoryItem[], name: string): InventoryItem | undefined {
+  const lower = (s: string) => s.trim().toLowerCase();
+  const stem = (s: string) => lower(s).replace(/ies\b/g, "y").replace(/(?<=\w{2})(es|e|s)\b/g, "");
+  return inv.find((i) => lower(i.item) === lower(name)) ?? inv.find((i) => stem(i.item) === stem(name));
+}
+
 /** Reported as done, a near-miss name ("Lost Sword" for "Find the Lost Sword")
  *  leaves the row as it was for good; with the real names the DM can retry. */
 function notFound(what: string, name: string, rows: { name: string }[] | null) {
@@ -278,7 +286,8 @@ export async function executeTool(
     }
     case "add_item": {
       const item = String(args.item ?? "").trim();
-      const quantity = clamp(Number(args.quantity ?? 1) | 0, 1, 999);
+      // High enough for a dragon's hoard: a 1,500 coin reward used to pay 999.
+      const quantity = clamp(Number(args.quantity ?? 1) | 0, 1, 1_000_000);
       if (!item) throw new Error("Empty item name");
       const admin = db();
       const { data: ch } = await admin
@@ -288,10 +297,8 @@ export async function executeTool(
         .single()
         .throwOnError();
       const inv: InventoryItem[] = (ch.inventory as InventoryItem[]) ?? [];
-      const idx = inv.findIndex(
-        (i) => i.item.toLowerCase() === item.toLowerCase(),
-      );
-      if (idx >= 0) inv[idx].quantity += quantity;
+      const held = findItem(inv, item);
+      if (held) held.quantity += quantity;
       else inv.push({ item, quantity });
       await admin
         .from("dm_characters")
@@ -299,7 +306,8 @@ export async function executeTool(
         .eq("campaign_id", campaignId)
         .throwOnError();
       refreshPortraitInBackground(campaignId);
-      return { kind: "add_item", item, quantity };
+      // The name in the pack, so the open sheet adds to the same stack.
+      return { kind: "add_item", item: held?.item ?? item, quantity };
     }
     case "set_scene": {
       const location = String(args.location ?? "").trim();
@@ -334,30 +342,27 @@ export async function executeTool(
         .single()
         .throwOnError();
       const inv: InventoryItem[] = (ch.inventory as InventoryItem[]) ?? [];
-      const idx = inv.findIndex(
-        (i) => i.item.toLowerCase() === item.toLowerCase(),
-      );
+      const held = findItem(inv, item);
       // Reported as done, a near-miss name ("Torch" for "Pine torch") left the item in the pack for good.
-      if (idx < 0)
+      if (!held)
         throw new Error(
           `The player has no "${item}". Inventory: ${inv.map((i) => i.item).join(", ") || "empty"}.`,
         );
       // Taken as "all of it", 50 coins bought something with 12 in the purse and the DM never knew.
-      if (inv[idx].quantity < quantity)
+      if (held.quantity < quantity)
         throw new Error(
-          `The player has only ${inv[idx].quantity} "${inv[idx].item}", not ${quantity}. Nothing was removed.`,
+          `The player has only ${held.quantity} "${held.item}", not ${quantity}. Nothing was removed.`,
         );
-      let remaining = 0;
-      inv[idx].quantity -= quantity;
-      if (inv[idx].quantity <= 0) inv.splice(idx, 1);
-      else remaining = inv[idx].quantity;
+      held.quantity -= quantity;
+      const remaining = held.quantity;
+      if (!remaining) inv.splice(inv.indexOf(held), 1);
       await admin
         .from("dm_characters")
         .update({ inventory: inv, updated_at: new Date().toISOString() })
         .eq("campaign_id", campaignId)
         .throwOnError();
       refreshPortraitInBackground(campaignId);
-      return { kind: "remove_item", item, quantity, remaining };
+      return { kind: "remove_item", item: held.item, quantity, remaining };
     }
     case "record_npc": {
       const npcName = String(args.name ?? "").trim();
