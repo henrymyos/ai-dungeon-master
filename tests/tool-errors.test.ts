@@ -33,6 +33,18 @@ test("removing an item the player doesn't hold tells the DM what they do hold", 
   assert.ok(!methods.includes("PATCH"), methods.join());
 });
 
+test("paying more than the player has takes nothing and tells the DM the real amount", async (t) => {
+  const pack = () => Response.json({ inventory: [{ item: "Gold coins", quantity: 12 }] });
+  const { methods, result } = await run(t, "remove_item", { item: "gold coins", quantity: 50 }, pack);
+  assert.match((result as Error).message, /only 12 "Gold coins", not 50/);
+  assert.ok(!methods.includes("PATCH"), methods.join());
+});
+
+test("a skill roll whose skill can't be read fails instead of dropping the bonus", async (t) => {
+  const { result } = await run(t, "roll_dice", { sides: 20, reason: "sneak", skill_name: "Stealth" }, failed);
+  assert.ok(result instanceof Error);
+});
+
 for (const [tool, method] of [["update_quest_status", "PATCH"], ["clear_status_effect", "DELETE"]]) {
   // One reply serves both reads: the character row ({ id }) and the list of names.
   const rows = (m: string) => Response.json(m === "GET" ? [{ id: 1, name: "Find the Lost Sword" }] : []);

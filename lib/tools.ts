@@ -229,7 +229,8 @@ export async function executeTool(
           .from("dm_characters")
           .select("skills")
           .eq("campaign_id", campaignId)
-          .single();
+          .maybeSingle()
+          .throwOnError();
         if (ch?.skills) {
           const match = (ch.skills as { name: string; level: number }[]).find(
             (s) => s.name.toLowerCase() === skillName.toLowerCase(),
@@ -339,6 +340,11 @@ export async function executeTool(
       if (idx < 0)
         throw new Error(
           `The player has no "${item}". Inventory: ${inv.map((i) => i.item).join(", ") || "empty"}.`,
+        );
+      // Taken as "all of it", 50 coins bought something with 12 in the purse and the DM never knew.
+      if (inv[idx].quantity < quantity)
+        throw new Error(
+          `The player has only ${inv[idx].quantity} "${inv[idx].item}", not ${quantity}. Nothing was removed.`,
         );
       let remaining = 0;
       inv[idx].quantity -= quantity;
