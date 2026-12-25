@@ -70,14 +70,20 @@ export async function POST(
 
   // A failed delete must not report success: the client would replay the
   // action on top of the turn that is still there.
-  const { error: delErr } = await admin
+  const { data: deleted, error: delErr } = await admin
     .from("dm_messages")
     .delete()
-    .in("id", turn.ids);
+    .in("id", turn.ids)
+    .select("id, scene");
   if (delErr) {
     console.error("Rewind failed.", delErr.message);
     return NextResponse.json({ error: "Rewind failed." }, { status: 500 });
   }
+  // No reply yet: after Stop the turn may still have been writing until its row went
+  // (from here on it notices), so take back what landed since the first restore.
+  const late = turn.ids.length === 1 && deleted[0]?.scene?.before;
+  if (late)
+    await restoreTurn(id, undone.created_at, late).catch((e) => console.error("Late changes not taken back.", e));
   // Undoing past the recap: it still tells the undone turns, so drop it. The next
   // turn sends or re-summarizes the full history, like a fork before the recap.
   const inRecap = turn.ids.some((t) => t <= (own.summary_through_message_id ?? 0));

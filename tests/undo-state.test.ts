@@ -65,7 +65,7 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
       writes.push({ method, table, query: url.searchParams, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (table === refuse) return Response.json({ message: "nope" }, { status: 500 });
     }
-    if (table === "dm_messages") return Response.json(method === "POST" ? { id: 8 } : rows);
+    if (table === "dm_messages") return Response.json(method === "POST" || (method === "PATCH" && !rows.length) ? { id: 8, created_at: since } : rows);
     return Response.json(tables[table] ?? []);
   });
 
@@ -73,9 +73,10 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
   const res = await play(new Request("http://app.test", { method: "POST", body: JSON.stringify({ campaignId: id, action: "I pet it" }) }));
   assert.match(await res.text(), /"done"/);
   const saves = writes.filter((w) => w.table === "dm_messages");
-  // The player's row, a note per round that changed something, and only then the reply.
-  assert.deepEqual(saves.map((w) => w.method), ["POST", "PATCH", "PATCH", "POST"]);
-  const { scene } = saves[2].body as { scene: { before: Record<string, unknown> } };
+  // The player's row, a note before and after each tool, and only then the reply.
+  assert.deepEqual(saves.map((w) => w.method), ["POST", "PATCH", "PATCH", "PATCH", "PATCH", "POST"]);
+  assert.ok(writes.indexOf(saves[1]) < writes.findIndex((w) => w.table === "dm_characters"), "noted before the bite lands");
+  const { scene } = saves[3].body as { scene: { before: Record<string, unknown> } };
   assert.equal((scene.before.character as typeof hero).hp, 20);
   assert.deepEqual(scene.before.npcs, [mira], "only the people this turn touched");
 
@@ -115,4 +116,60 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
   refuse = "dm_npcs";
   assert.equal(await undo(), 500);
   assert.equal(wrote("DELETE", "dm_messages"), undefined);
+});
+
+// After Stop the server's turn runs on, so Undo and Retry can take its row away at any point.
+for (const [when, bites] of [["while the DM thinks", 0], ["while a tool writes", 1]] as const) {
+  test(`a turn undone ${when} stops and leaves no change behind`, async (t) => {
+    t.mock.method(createRequire(import.meta.url)("next/server"), "after", () => {});
+    const hp: number[] = [];
+    const saved: string[] = [];
+    let asked = 0;
+    let undone = false;
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.pathname.includes("/v1/messages")) {
+        asked++;
+        if (!bites) undone = true;
+        return reply(use("t1", "update_hp", { delta: -6, reason: "bite" }), "tool_use");
+      }
+      const table = url.pathname.split("/").pop()!;
+      const method = init?.method ?? "GET";
+      if (method === "PATCH" && table === "dm_characters") {
+        hp.push(JSON.parse(String(init!.body)).hp);
+        undone = true;
+      }
+      if (table === "dm_messages") {
+        if (method === "POST") saved.push(JSON.parse(String(init!.body)).role);
+        if (method === "PATCH" && undone) return Response.json([]);
+        return Response.json(method === "GET" ? [] : { id: 8, created_at: since });
+      }
+      return Response.json(tables[table] ?? []);
+    });
+    const { POST } = await import("../app/api/dm/stream/route");
+    const res = await POST(new Request("http://app.test", { method: "POST", body: JSON.stringify({ campaignId: id, action: "I pet it" }) }));
+    await res.text();
+    assert.deepEqual(hp, bites ? [14, 20] : [], "the bite never lands, or is taken back");
+    assert.equal(asked, 1, "the DM isn't asked to go on");
+    assert.deepEqual(saved, ["user"], "no reply is saved");
+  });
+}
+
+test("undoing an unanswered turn takes back what it wrote until its row went", async (t) => {
+  const before = { character: hero, campaign: {}, statuses: [], encounter: null, npcs: [], locations: [], quests: [] };
+  const row = { id: 8, role: "user", content: "I pet it", scene: null as unknown, created_at: since };
+  const wrote: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const table = url.pathname.split("/").pop()!;
+    const method = init?.method ?? "GET";
+    if (method !== "GET") wrote.push(`${method} ${table}`);
+    // The note is saved between the read and the delete.
+    if (table === "dm_messages") return Response.json([method === "DELETE" ? { ...row, scene: { before } } : row]);
+    return Response.json(tables[table] ?? []);
+  });
+  const { POST } = await import("../app/api/campaigns/[id]/rewind/route");
+  const res = await POST(new Request("http://app.test", { method: "POST", body: "{}" }), { params: Promise.resolve({ id }) });
+  assert.equal(res.status, 200);
+  assert.ok(wrote.indexOf("PATCH dm_characters") > wrote.indexOf("DELETE dm_messages"), "HP is put back after the row is gone");
 });
