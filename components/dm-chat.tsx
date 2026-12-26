@@ -863,7 +863,7 @@ export function DmChat({
             )}
           </form>
           {/* Always there, so the story doesn't jump when typing starts or a reply comes in. */}
-          <div role="group" aria-label="Ideas" className="max-w-3xl mx-auto mt-1 min-h-(--tap) flex gap-2 overflow-x-auto sm:justify-center">
+          <div role="group" aria-label="Ideas" className="max-w-3xl mx-auto mt-1 min-h-(--tap) flex gap-2 overflow-x-auto sm:justify-center-safe">
             {(world ? actionIdeas(world, lastReply(messages)) : []).map((idea) => (
               <button
                 key={idea}
