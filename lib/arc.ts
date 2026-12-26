@@ -74,6 +74,7 @@ export async function writeNextChapter(campaignId: string): Promise<void> {
     .update({ story_arc: { acts: [...arc.acts, ...next.acts] } })
     .eq("id", campaignId)
     .eq("current_beat", c.current_beat) // not if the last turn was undone meanwhile
+    .is(`story_arc->acts->${arc.acts.length}`, null) // nor if an overlapping turn already added a chapter
     .throwOnError();
 }
 
