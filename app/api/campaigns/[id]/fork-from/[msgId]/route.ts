@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUserId } from "@/lib/user";
+import type { BeforeTurn } from "@/lib/before-turn";
 import { forkSummaryCursor } from "@/lib/fork";
 import { checkRate, rateLimitResponse } from "@/lib/ratelimit";
 
@@ -23,9 +24,12 @@ function ok<T>(res: { data: T; error: unknown }): T {
  *   - inherits the source's title (prefixed "Fork of "), recap (only
  *     when it ends at or before the fork point), time,
  *     weather, story arc, current beat, scenario (the DM's setting)
- *   - copies the player's character and skills/inventory exactly
- *   - copies the NPCs, locations, lore, statuses and quests that existed at
- *     the fork point; a quest that closed later is open again
+ *   - copies the player's character, and the NPCs, locations, lore, statuses
+ *     and quests that existed at the fork point; a quest that closed later is
+ *     open again
+ *   - takes HP, items, skills, statuses, time, weather and beat back to the
+ *     fork point, from the undo notes of the turns after it (lib/before-turn.ts;
+ *     turns from before Dec 25 2026 have none, so their changes stay)
  *   - copies messages up to and INCLUDING the fork point
  *   - skips the source's active encounter (if any) — combat doesn't
  *     reset on a save point
@@ -70,6 +74,23 @@ export async function POST(
   if (!fork)
     return NextResponse.json({ error: "Fork point not found" }, { status: 404 });
 
+  // What the turns after the fork point changed, oldest first. A turn that changed
+  // nothing has no note, so the first one tells how things were at the fork point.
+  const { data: later, error: laterErr } = await admin
+    .from("dm_messages")
+    .select("before:scene->before")
+    .eq("campaign_id", id)
+    .eq("role", "user")
+    .gt("id", msgIdNum)
+    .not("scene->before", "is", null)
+    .order("id");
+  if (laterErr) {
+    console.error("fork notes not read", laterErr.message);
+    return NextResponse.json({ error: "Fork failed" }, { status: 500 });
+  }
+  const notes = later.map((r) => r.before as unknown as BeforeTurn);
+  const then = notes.at(0);
+
   // 3. Create the new campaign.
   const newTitle = source.title.startsWith("Fork of ")
     ? source.title
@@ -87,6 +108,7 @@ export async function POST(
       weather: source.weather,
       story_arc: source.story_arc,
       current_beat: source.current_beat,
+      ...then?.campaign,
     })
     .select()
     .single();
@@ -112,7 +134,12 @@ export async function POST(
     const newChar = ok(
       await admin
         .from("dm_characters")
-        .insert({ campaign_id: newId, ...chCols })
+        .insert({
+          campaign_id: newId,
+          ...chCols,
+          // Another class picked since then came with its own HP and gear.
+          ...(then?.character?.class === ch?.class ? then?.character : {}),
+        })
         .select("id")
         .single(),
     );
@@ -162,9 +189,15 @@ export async function POST(
     // 6. Copy NPCs / locations / lore / quests, without the ones met after the
     // fork point: the DM would know them before the player does. A turn's rows are
     // written before its reply is saved, so the fork point's own rows are kept.
-    const childCopiers: { from: string; since: string; cols: string[] }[] = [
+    const childCopiers: {
+      from: string;
+      note?: "npcs" | "locations" | "quests";
+      since: string;
+      cols: string[];
+    }[] = [
       {
         from: "dm_npcs",
+        note: "npcs",
         since: "first_seen_at",
         cols: [
           "name",
@@ -178,6 +211,7 @@ export async function POST(
       },
       {
         from: "dm_locations",
+        note: "locations",
         since: "first_visited_at",
         cols: [
           "name",
@@ -190,6 +224,7 @@ export async function POST(
       { from: "dm_lore", since: "created_at", cols: ["fact", "created_at"] },
       {
         from: "dm_quests",
+        note: "quests",
         since: "created_at",
         cols: [
           "name",
@@ -201,17 +236,22 @@ export async function POST(
         ],
       },
     ];
-    for (const { from, since, cols } of childCopiers) {
+    for (const { from, note, since, cols } of childCopiers) {
       const data = ok(
         await admin
           .from(from)
-          .select(cols.join(", "))
+          .select(["id", ...cols].join(", "))
           .eq("campaign_id", id)
           .lte(since, fork.created_at),
       );
       const rows = (data as Record<string, unknown>[] | null) ?? [];
       if (rows.length > 0) {
-        const scoped = rows.map((row) => ({
+        const known = note ? notes.flatMap((n): object[] => n[note]) as Record<string, unknown>[] : [];
+        const asThen = rows.map((now) => {
+          const row = known.find((k) => k.id === now.id) ?? now;
+          return Object.fromEntries(cols.map((c) => [c, row[c]]));
+        });
+        const scoped = asThen.map((row) => ({
           ...row,
           // Closed after the fork point: still to be done on this branch.
           ...(from === "dm_quests" &&
@@ -227,15 +267,24 @@ export async function POST(
 
     // 7. Copy statuses (scoped to the new character).
     if (newChar && oldCharId) {
-      const statuses = ok(
-        await admin
-          .from("dm_statuses")
-          .select("name, kind, description, expires_at_minutes, created_at")
-          .eq("character_id", oldCharId)
-          .lte("created_at", fork.created_at),
-      );
+      const statuses =
+        then?.statuses.filter((s) => Date.parse(s.created_at) <= Date.parse(fork.created_at)) ??
+        ok(
+          await admin
+            .from("dm_statuses")
+            .select("name, kind, description, expires_at_minutes, created_at")
+            .eq("character_id", oldCharId)
+            .lte("created_at", fork.created_at),
+        );
       if (statuses && statuses.length > 0) {
-        const rows = statuses.map((s) => ({ ...s, character_id: newChar.id }));
+        const rows = statuses.map(({ name, kind, description, expires_at_minutes, created_at }) => ({
+          name,
+          kind,
+          description,
+          expires_at_minutes,
+          created_at,
+          character_id: newChar.id,
+        }));
         ok(await admin.from("dm_statuses").insert(rows));
       }
     }
