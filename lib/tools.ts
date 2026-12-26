@@ -135,7 +135,8 @@ function sameWord(a: string, b: string) {
     many === one ||
     (many === `${one}s` && !one.endsWith("s")) ||
     (many === `${one}es` && /([osxz]|[cs]h)$/.test(one)) ||
-    many === one.replace(/(?<=[^aeiou])y$/, "ies")
+    many === one.replace(/(?<=[^aeiou])y$/, "ies") ||
+    many === one.replace(/fe?$/, "ves") // knife, leaf
   );
 }
 
