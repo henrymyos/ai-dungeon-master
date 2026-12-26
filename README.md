@@ -47,6 +47,7 @@ Finishing a quest raises the skill it leaned on. Your character sheet, world sta
 - **Browser TTS** with voice picking + `voiceschanged` event handling.
 - **Procedural ambient audio** generated in Web Audio (brown-noise + biquad + LFO), with 5 mood configs and crossfade.
 - **Typewriter fade** on streaming text.
+- **Ideas to tap** under the message box (`lib/ideas.ts`): up to three actions made from the fight, people, wounds and quests at hand, with no AI call. A tap fills the box; nothing is sent until you press Send.
 
 ### Operational polish
 - **Per-visitor isolation** via a `visitor_id` cookie set by a Next.js proxy on first request. No login; everyone gets their own campaigns.
