@@ -73,6 +73,8 @@ test("the turn that plays the last beat gets the next acts written behind it", a
   assert.match(asked[0], /Arrival; Finale/);
   assert.deepEqual(arcs[0].story_arc, { acts: [...oldArc.acts, ...newArc.acts] });
   assert.match(arcs[0].url, /current_beat=eq\.2/); // an undone turn keeps the old arc
+  // Two turns can write at once: the later one finds the act slot taken and changes nothing.
+  assert.equal(new URL(arcs[0].url).searchParams.get("story_arc->acts->1"), "is.null");
 });
 
 test("a story already past its last beat gets them too; one still running doesn't", async (t) => {
