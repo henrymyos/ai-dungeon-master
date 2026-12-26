@@ -49,19 +49,23 @@ export default async function SharePage({
   if (!campaign) return notFound();
   const admin = db();
 
-  const [{ data: messages }, { data: character }] = await Promise.all([
+  const [{ data: newest }, { data: character }] = await Promise.all([
     admin
       .from("dm_messages")
       .select("id, role, content, scene")
       .eq("campaign_id", campaign.id)
-      .order("created_at", { ascending: true }),
+      // Newest first, as in the app: the API returns at most 1000 rows, and a
+      // very long story should lose its oldest turns, not its ending.
+      .order("id", { ascending: false })
+      .throwOnError(), // An outage is an error page, not an empty story.
     admin
       .from("dm_characters")
       .select("name, class")
       .eq("campaign_id", campaign.id)
       .single(),
   ]);
-  storeMissedScenes(campaign.id, messages ?? []);
+  const messages = (newest ?? []).reverse();
+  storeMissedScenes(campaign.id, messages);
 
   return (
     <main className="min-h-dvh">
@@ -100,7 +104,7 @@ export default async function SharePage({
           </details>
         )}
         <ul className="space-y-5">
-          {(messages ?? []).map((m) =>
+          {messages.map((m) =>
             m.role === "user" ? (
               <li key={m.id} className="flex justify-end">
                 <div className="max-w-[80%] rounded-2xl rounded-br-md bg-gradient-to-br from-[var(--accent)]/20 to-amber-600/10 border border-[var(--accent)]/30 text-zinc-50 px-4 py-2.5 text-sm">
