@@ -79,8 +79,8 @@ export function NewAdventureForm({
   };
   const dirty = !!(name || scenario || backstory || cls !== EMPTY.cls);
   function fill(s: Starter) {
-    // Going from starter to starter, Undo still leads back to what the player had.
-    if ((scenario || cls !== EMPTY.cls) && !STARTERS.some((o) => o.scenario === scenario)) setReplaced(form);
+    // Going from one untouched starter to another, Undo still leads back to what the player had.
+    if ((scenario || cls !== EMPTY.cls) && !STARTERS.some((o) => o.scenario === scenario && o.cls === cls)) setReplaced(form);
     setForm({ ...form, cls: s.cls, scenario: s.scenario });
   }
   const [submitting, setSubmitting] = useState(false);
