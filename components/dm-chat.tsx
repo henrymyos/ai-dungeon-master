@@ -22,6 +22,7 @@ import {
   speak,
 } from "@/lib/speech";
 import { ambient } from "@/lib/ambient";
+import { actionIdeas } from "@/lib/ideas";
 import { readDraft, saveDraft } from "@/lib/draft";
 import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
@@ -861,15 +862,34 @@ export function DmChat({
               </button>
             )}
           </form>
-          <p className="max-w-3xl mx-auto mt-2 text-xs text-[var(--muted)] text-center">
-            Type any action — &ldquo;I open the lantern&rdquo;, &ldquo;I creep
-            forward&rdquo;, &ldquo;I call out&rdquo;.
-          </p>
+          {/* Always there, so the story doesn't jump when typing starts or a reply comes in. */}
+          <div role="group" aria-label="Ideas" className="max-w-3xl mx-auto mt-1 min-h-(--tap) flex gap-2 overflow-x-auto sm:justify-center">
+            {(world ? actionIdeas(world, lastReply(messages)) : []).map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                disabled={busy || loading || !!input.trim()}
+                onClick={() => {
+                  setInput(idea);
+                  // On a phone the keyboard would cover the story; Send is right there.
+                  if (matchMedia("(pointer: fine)").matches) composerRef.current?.focus();
+                }}
+                className="group shrink-0 min-h-(--tap) flex items-center disabled:opacity-40"
+              >
+                <span className="max-w-72 truncate rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--muted)] group-enabled:group-hover:text-zinc-100">
+                  {idea}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </main>
   );
 }
+
+const lastReply = (messages: Message[]) =>
+  messages.reduce((last, m) => (m.kind === "msg" && m.role === "assistant" ? m.content : last), "");
 
 function EmptyState() {
   return (
