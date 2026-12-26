@@ -1,7 +1,8 @@
 import "server-only";
 import { replyJson } from "@/lib/reply-text";
 import { anthropic, DM_MODEL, SIDE_CALL } from "@/lib/dm";
-import type { StoryArc } from "@/lib/db";
+import { db, type StoryArc } from "@/lib/db";
+import { recapTranscript } from "@/lib/summarize";
 
 const SYSTEM = `You are designing a hidden 3-act story arc for a dark-fantasy text adventure. Return STRICT JSON, no prose:
 
@@ -24,6 +25,7 @@ Rules:
 
 export async function generateStoryArc(
   opening: string,
+  sequelTo: StoryArc | null = null,
 ): Promise<StoryArc | null> {
   const client = anthropic();
   const res = await client.messages.create({
@@ -33,12 +35,46 @@ export async function generateStoryArc(
     messages: [
       {
         role: "user",
-        content: `Opening narration:\n\n${opening}\n\nDesign the hidden arc.`,
+        content: sequelTo
+          ? `The story so far:\n\n${opening}\n\nIts arc is finished: ${beatsOf(sequelTo).map((b) => b.title).join("; ")}.\n\nDesign the hidden arc of what comes next. It grows out of this story: loose ends, people the player met, what their choices set loose. Don't repeat a finished beat.`
+          : `Opening narration:\n\n${opening}\n\nDesign the hidden arc.`,
       },
     ],
   }, { ...SIDE_CALL, timeout: 30_000 }); // up to 900 tokens, so more room than the others
 
   return parseStoryArc(replyJson(res.content));
+}
+
+export const beatsOf = (arc: StoryArc) => arc.acts.flatMap((a) => a.beats);
+
+/** Once every beat is played, writes the next acts behind them, so a long adventure doesn't run
+ *  out of plot. Added to the same arc: Undo and Branch only know the beat's number. */
+export async function writeNextChapter(campaignId: string): Promise<void> {
+  const admin = db();
+  const { data: c } = await admin
+    .from("dm_campaigns")
+    .select("scenario, summary, story_arc, current_beat")
+    .eq("id", campaignId)
+    .single()
+    .throwOnError();
+  const arc = c.story_arc as StoryArc | null;
+  if (!arc || c.current_beat < beatsOf(arc).length) return;
+  const { data: latest } = await admin
+    .from("dm_messages")
+    .select("role, content")
+    .eq("campaign_id", campaignId)
+    .order("id", { ascending: false })
+    .limit(10)
+    .throwOnError();
+  const story = [c.scenario, c.summary, recapTranscript(latest.reverse())].filter(Boolean).join("\n\n");
+  const next = await generateStoryArc(story, arc);
+  if (!next) return;
+  await admin
+    .from("dm_campaigns")
+    .update({ story_arc: { acts: [...arc.acts, ...next.acts] } })
+    .eq("id", campaignId)
+    .eq("current_beat", c.current_beat) // not if the last turn was undone meanwhile
+    .throwOnError();
 }
 
 type RawBeat = { title?: unknown; goal?: unknown };

@@ -1548,7 +1548,11 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
     if (event.skill) detail = `${event.skill.name} is now +${event.skill.level}`;
   } else if (event.kind === "advance_arc") {
     glyph = "🎭";
-    title = `Story beat ${event.new_beat}/${event.total_beats}${event.beat_title ? ` — ${event.beat_title}` : ""}`;
+    // new_beat counts the beats played, so the one starting now is the next number, as at the top.
+    title = event.beat_title
+      ? `Story beat ${event.new_beat + 1}/${event.total_beats} — ${event.beat_title}`
+      : "The end of this story";
+    if (!event.beat_title) detail = "Play on: a new one grows from here.";
   }
 
   const ring =
