@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 import { usePicture } from "@/lib/use-picture";
-import type { DmCharacter, DmStatus, StatusKind } from "@/lib/db";
+import type { DmCharacter, DmWorld, StatusKind } from "@/lib/db";
+import { minutesLeft, timeLeft } from "@/lib/status";
 import { CloseIcon } from "@/components/icons";
 
 const CLASSES = ["Wanderer", "Fighter", "Rogue", "Mage", "Ranger"] as const;
@@ -19,7 +20,7 @@ const BLURBS: Record<(typeof CLASSES)[number], string> = {
 
 type Props = {
   character: DmCharacter | null;
-  statuses: DmStatus[];
+  world: DmWorld | null;
   onUpdate: (next: DmCharacter) => void;
   campaignId: string;
 };
@@ -33,13 +34,18 @@ const STATUS_TONE: Record<StatusKind, string> = {
 
 export function CharacterSheet({
   character,
-  statuses,
+  world,
   onUpdate,
   campaignId,
 }: Props) {
   const [open, setOpen] = useState(false);
 
   if (!character) return null;
+
+  // Gone as soon as the clock passes it, as on the server; the next load drops the row.
+  const statuses = (world?.statuses ?? [])
+    .map((s) => ({ ...s, left: minutesLeft(s, world!) }))
+    .filter((s) => s.left == null || s.left > 0);
 
   const hpPct =
     character.max_hp > 0
@@ -92,14 +98,16 @@ export function CharacterSheet({
       </div>
 
       {statuses.length > 0 && (
-        <ul className="flex flex-wrap gap-1">
-          {statuses.map((s) => (
-            <li
-              key={s.id}
-              title={s.description}
-              className={`text-xs uppercase tracking-wider rounded border px-1.5 py-0.5 ${STATUS_TONE[s.kind]}`}
-            >
-              {s.name}
+        <ul className="space-y-2.5">
+          {statuses.map(({ left, ...s }) => (
+            <li key={s.id} className="text-zinc-300">
+              <span className={`inline-block uppercase tracking-wider rounded border px-1.5 py-0.5 ${STATUS_TONE[s.kind]}`}>
+                {s.name}
+              </span>
+              {left != null && (
+                <span className="ml-1.5 text-[var(--muted)]">{timeLeft(left)}</span>
+              )}
+              <p className="mt-1 break-words">{s.description}</p>
             </li>
           ))}
         </ul>

@@ -184,7 +184,7 @@ export function Sidebar({
         {activeId && character && (
           <CharacterSheet
             character={character}
-            statuses={world?.statuses ?? []}
+            world={world}
             campaignId={activeId}
             onUpdate={onCharacterUpdate}
           />
