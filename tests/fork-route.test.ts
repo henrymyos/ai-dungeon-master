@@ -43,3 +43,50 @@ test("a branch leaves out what happened after its message", async (t) => {
     [["Closed later", "active", null], ["Closed before", "failed", "n"]],
   );
 });
+
+test("a branch has the HP, items, clock and people of its message, not of today", async (t) => {
+  const sent: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {};
+  const mira = (attitude: string) => ({ id: "n1", campaign_id: "src", name: "Mira", attitude, first_seen_at: AT });
+  const before = (hp: number, over: object) => ({
+    character: { class: "Rogue", hp, inventory: [{ name: "Rope", qty: 1 }], skills: [] },
+    campaign: { time_minutes: 600, day_count: 1, weather: "rain", current_beat: 1 },
+    statuses: [
+      { id: "s1", character_id: "c1", name: "Blessed", kind: "buff", description: "d", expires_at_minutes: null, created_at: AT },
+      { id: "s2", character_id: "c1", name: "Later", kind: "buff", description: "d", expires_at_minutes: null, created_at: "2026-12-20T12:00:00+00:00" },
+    ],
+    encounter: null, npcs: [], locations: [], quests: [], ...over,
+  });
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const table = url.pathname.split("/").pop()!;
+    if (init?.method === "POST") {
+      sent[table] = JSON.parse(String(init.body));
+      return Response.json(table === "dm_messages" ? [{ id: 9 }] : { id: "new" });
+    }
+    if (url.searchParams.get("select") === "before:scene->before") {
+      assert.equal(url.searchParams.get("id"), "gt.5");
+      assert.equal(url.searchParams.get("order"), "id.asc");
+      // Three turns later: the second made Mira hostile, the third saw her hostile.
+      return Response.json([{ before: before(9, {}) }, { before: before(4, { npcs: [mira("friendly")] }) }, { before: before(2, { npcs: [mira("hostile")] }) }]);
+    }
+    if (table === "dm_campaigns") return Response.json({ id: "src", title: "Keep", time_minutes: 1200, day_count: 6, weather: "snow", current_beat: 4 });
+    if (table === "dm_characters") return Response.json([{ id: "c1", name: "Ash", class: "Rogue", hp: 1, max_hp: 10, inventory: [] }]);
+    if (table === "dm_npcs") return Response.json([mira("dead")]);
+    const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
+    return Response.json(one ? { id: 5, created_at: AT } : []);
+  });
+
+  const { POST } = await import("../app/api/campaigns/[id]/fork-from/[msgId]/route");
+  const res = await POST(new Request("http://app.test", { method: "POST" }), {
+    params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111", msgId: "5" }),
+  });
+  assert.equal(res.status, 200);
+  const campaign = sent.dm_campaigns as Record<string, unknown>;
+  assert.deepEqual([campaign.time_minutes, campaign.day_count, campaign.weather, campaign.current_beat], [600, 1, "rain", 1]);
+  const hero = sent.dm_characters as Record<string, unknown>;
+  assert.deepEqual([hero.name, hero.hp, hero.max_hp, hero.inventory], ["Ash", 9, 10, [{ name: "Rope", qty: 1 }]]);
+  const [npc] = sent.dm_npcs as Record<string, unknown>[];
+  assert.deepEqual([npc.attitude, npc.campaign_id, "id" in npc], ["friendly", "new", false]);
+  const statuses = sent.dm_statuses as Record<string, unknown>[];
+  assert.deepEqual(statuses.map((s) => [s.name, s.character_id, "id" in s]), [["Blessed", "new", false]]);
+});

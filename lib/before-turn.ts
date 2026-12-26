@@ -23,7 +23,7 @@ export function beforeTurn(character: DmCharacter | null, world: DmWorld, touche
     quests: world.quests.filter(used),
   };
 }
-type BeforeTurn = ReturnType<typeof beforeTurn>;
+export type BeforeTurn = ReturnType<typeof beforeTurn>;
 
 /** Takes back what the last turn did to the character and world. `since`: when it was saved.
  *  Throws when a write fails; running it again is safe. */
