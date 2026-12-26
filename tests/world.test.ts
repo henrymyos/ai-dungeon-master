@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeTimeOfDay, formatTime, worldStateForPrompt } from "../lib/world";
+import { minutesLeft, timeLeft } from "../lib/status";
 import type { DmWorld } from "../lib/db";
 import { activeFirst } from "../components/world-panel";
 
@@ -157,4 +158,19 @@ test("the DM is told about the 8 last closed quests, and nothing when none are",
   const quests = Array.from({ length: 12 }, (_, i) => ({ name: `job ${i}.`, description: "", status: "failed" })) as DmWorld["quests"];
   assert.equal(worldStateForPrompt({ ...base, quests }).match(/- job \d+\. \(failed\)/g)?.length, 8);
   assert.doesNotMatch(worldStateForPrompt(base), /quests/i);
+});
+
+test("the DM and the sheet get the time left on a status, and none for one without a clock", () => {
+  const now = (3 - 1) * 1440 + 8 * 60 + 5; // base: day 3, 08:05
+  const at = (expires_at_minutes: number | null) => ({ name: "Blessed", kind: "buff", description: "+1.", expires_at_minutes }) as DmWorld["statuses"][number];
+  assert.match(worldStateForPrompt({ ...base, statuses: [at(now + 20)] }), /^- Blessed \[buff, 20 min left\]: \+1\.$/m);
+  assert.match(worldStateForPrompt({ ...base, statuses: [at(null)] }), /^- Blessed \[buff\]: \+1\.$/m);
+  assert.deepEqual([180, 1440, 3000].map(timeLeft), ["3 h left", "1 day left", "2 days left"]);
+  assert.equal(minutesLeft(at(now), base), 0);
+});
+
+test("the DM is told to close a fight only once every enemy is down", () => {
+  const fight = (...up: boolean[]) => ({ name: "Ambush", description: null, enemies: up.map((is_active, i) => ({ name: `Goblin ${i}`, hp: 5, max_hp: 5, is_active, description: null })) }) as unknown as DmWorld["encounter"];
+  assert.match(worldStateForPrompt({ ...base, encounter: fight(false, false) }), /end_encounter/);
+  assert.doesNotMatch(worldStateForPrompt({ ...base, encounter: fight(false, true) }), /end_encounter/);
 });

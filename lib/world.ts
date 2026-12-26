@@ -11,6 +11,7 @@ import {
   type DmWorld,
   type StoryArc,
 } from "@/lib/db";
+import { minutesLeft, timeLeft } from "@/lib/status";
 
 // The DM gets the newest facts and older ones the player brings up, to keep the prompt small; the World panel lists them all.
 const RECENT_LORE_LIMIT = 12;
@@ -108,11 +109,8 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
 
   // Auto-expire statuses whose duration has passed.
   if (statuses.length > 0) {
-    const dayMins =
-      ((campaign.day_count ?? 1) - 1) * 1440 + (campaign.time_minutes ?? 0);
-    const expired = statuses.filter(
-      (s) => s.expires_at_minutes != null && s.expires_at_minutes <= dayMins,
-    );
+    const now = { day_count: campaign.day_count ?? 1, time_minutes: campaign.time_minutes ?? 0 };
+    const expired = statuses.filter((s) => (minutesLeft(s, now) ?? 1) <= 0);
     if (expired.length > 0) {
       await admin
         .from("dm_statuses")
@@ -245,7 +243,9 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
     lines.push("");
     lines.push("Active player statuses (reference these in narration):");
     for (const s of world.statuses) {
-      lines.push(`- ${s.name} [${s.kind}]: ${s.description}`);
+      // Without its clock the DM kept describing a blessing the app had already ended.
+      const left = timeLeft(minutesLeft(s, world));
+      lines.push(`- ${s.name} [${s.kind}${left && `, ${left}`}]: ${s.description}`);
     }
   }
 
@@ -258,6 +258,8 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
       const stat = e.is_active ? `${e.hp}/${e.max_hp} HP` : "defeated";
       lines.push(`  · ${e.name} (${stat})${e.description ? ` — ${e.description}` : ""}`);
     }
+    if (!world.encounter.enemies.some((e) => e.is_active))
+      lines.push("Everyone is down: close the fight with end_encounter.");
   }
 
   const people = inPlay(world.npcs, action);
