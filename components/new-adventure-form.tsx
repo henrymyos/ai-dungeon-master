@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { readDraft, saveDraft } from "@/lib/draft";
+import { STARTERS, surprise, type Starter } from "@/lib/starters";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 import { CloseIcon } from "@/components/icons";
@@ -66,17 +67,22 @@ export function NewAdventureForm({
   onClose,
   ctaLabel = "Begin adventure",
   title = "Begin a new adventure",
-  subtitle = "Pick your hero. Add a world if you want one — leave blank and the DM picks.",
+  subtitle = "Tap a story or write your own world. Leave it blank and the DM picks.",
 }: Props) {
   const [form, setForm] = useState(EMPTY);
   const { name, cls, scenario, backstory } = form;
-  // What Clear just emptied, for Undo until the next edit.
-  const [cleared, setCleared] = useState<Form | null>(null);
+  // What Clear or a story starter just replaced, for Undo until the next edit.
+  const [replaced, setReplaced] = useState<Form | null>(null);
   const edit = (change: Partial<Form>) => {
-    setCleared(null);
+    setReplaced(null);
     setForm((f) => ({ ...f, ...change }));
   };
   const dirty = !!(name || scenario || backstory || cls !== EMPTY.cls);
+  function fill(s: Starter) {
+    // Going from starter to starter, Undo still leads back to what the player had.
+    if ((scenario || cls !== EMPTY.cls) && !STARTERS.some((o) => o.scenario === scenario)) setReplaced(form);
+    setForm({ ...form, cls: s.cls, scenario: s.scenario });
+  }
   const [submitting, setSubmitting] = useState(false);
   const mounted = useIsClient();
   // Read on the first client render after hydration, so the server HTML (an empty form) matches. The
@@ -103,7 +109,7 @@ export function NewAdventureForm({
       });
       if (!created) return; // e.g. the hourly limit: keep the scenario and backstory
       setForm(EMPTY);
-      setCleared(null);
+      setReplaced(null);
       saveDraft(DRAFT, ""); // The landing page is gone by now, and its effect with it.
     } finally {
       setSubmitting(false);
@@ -112,6 +118,8 @@ export function NewAdventureForm({
 
   const body = (
     <div className="space-y-4">
+      <StarterPicker scenario={scenario} onPick={fill} />
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block text-xs">
           <span className="text-xs font-semibold uppercase tracking-(--ls-label) text-[var(--muted)] block mb-1.5">
@@ -179,17 +187,17 @@ export function NewAdventureForm({
 
   const footer = (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {(dirty || cleared) && (
+      {(dirty || replaced) && (
         <button
           type="button"
           disabled={submitting}
           onClick={() => {
-            setForm(cleared ?? EMPTY);
-            setCleared(cleared ? null : form);
+            setForm(replaced ?? EMPTY);
+            setReplaced(replaced ? null : form);
           }}
-          className={`mr-auto min-h-(--tap) px-2 text-sm font-semibold hover:text-zinc-100 disabled:opacity-50 ${cleared ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
+          className={`mr-auto min-h-(--tap) px-2 text-sm font-semibold hover:text-zinc-100 disabled:opacity-50 ${replaced ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
         >
-          {cleared ? "Cleared. Undo" : "Clear"}
+          {!replaced ? "Clear" : dirty ? "Replaced. Undo" : "Cleared. Undo"}
         </button>
       )}
       {!inline && (
@@ -215,7 +223,7 @@ export function NewAdventureForm({
   if (inline) {
     return (
       <div className="w-full max-w-xl mx-auto rounded-(--r-lg) border border-[var(--border)] bg-[#100c08]/80 backdrop-blur-sm
-                      shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] overflow-hidden">
+                      shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] overflow-clip">
         <span className="pointer-events-none block h-px w-full bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
         <div className="p-(--pad-card) border-b border-[var(--border)]">
           <h2 className="text-xl leading-(--lh-head) font-semibold">{title}</h2>
@@ -224,7 +232,7 @@ export function NewAdventureForm({
           </p>
         </div>
         <div className="p-(--pad-card)">{body}</div>
-        <div className="px-(--pad-card) py-3 border-t border-[var(--border)] bg-[#1a1410]/40">
+        <div className="sticky bottom-0 px-(--pad-card) py-3 border-t border-[var(--border)] bg-[#14100b]">
           {footer}
         </div>
       </div>
@@ -267,12 +275,62 @@ export function NewAdventureForm({
           </button>
         </header>
         <div className="p-(--pad-card)">{body}</div>
-        <div className="px-(--pad-card) py-3 border-t border-[var(--border)] bg-[#1a1410]/40">
+        <div className="sticky bottom-0 px-(--pad-card) py-3 border-t border-[var(--border)] bg-[#14100b]">
           {footer}
         </div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Ready-made worlds: a row to swipe on phones, a grid on wider screens. */
+function StarterPicker({ scenario, onPick }: { scenario: string; onPick: (s: Starter) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  return (
+    <div role="group" aria-label="Story starters">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-semibold uppercase tracking-(--ls-label) text-[var(--muted)]">
+          Story starters
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            const pick = surprise(scenario);
+            onPick(pick);
+            row.current?.children[STARTERS.indexOf(pick)].scrollIntoView({ block: "nearest", inline: "center" });
+          }}
+          className="min-h-(--tap) -my-2 px-2 -mr-2 text-sm font-semibold text-[var(--accent)] hover:brightness-125"
+        >
+          🎲 Surprise me
+        </button>
+      </div>
+      <div
+        ref={row}
+        className="mt-1.5 max-sm:-mx-(--pad-card) max-sm:px-(--pad-card) max-sm:scroll-px-(--pad-card) max-sm:overflow-x-auto max-sm:[scrollbar-width:none]
+                   flex sm:grid sm:grid-cols-3 gap-2"
+      >
+        {STARTERS.map((s) => {
+          const picked = s.scenario === scenario;
+          return (
+            <button
+              key={s.title}
+              type="button"
+              aria-pressed={picked}
+              onClick={() => onPick(s)}
+              className={`max-sm:shrink-0 max-sm:max-w-44 min-h-(--tap) flex items-center gap-2 rounded-(--r-sm) border px-2.5 py-1.5 text-left text-sm leading-tight transition-colors ${
+                picked
+                  ? "border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--accent)]"
+                  : "border-[var(--border)] bg-zinc-900/60 text-zinc-100 hover:border-[var(--accent)]/40"
+              }`}
+            >
+              <span aria-hidden>{s.icon}</span>
+              {s.title}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

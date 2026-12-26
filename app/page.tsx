@@ -505,7 +505,7 @@ function LandingPage({
   creating: boolean;
 }) {
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center px-4 py-6 sm:py-10 relative overflow-hidden">
+    <main className="min-h-dvh flex flex-col items-center justify-center px-4 py-6 sm:py-10 relative overflow-clip">
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[var(--accent)]/[0.06] to-transparent" />
       <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[520px] h-[520px] bg-[var(--accent)]/[0.08] rounded-full blur-3xl" />
       <div className="relative z-10 text-center mb-5 sm:mb-8 max-w-2xl">
@@ -532,7 +532,7 @@ function LandingPage({
           onCreate={onCreate}
           ctaLabel={creating ? "Starting…" : "Begin adventure"}
           title="Begin your first adventure"
-          subtitle="Pick your hero. Add a world and a backstory if you want — leave them blank and the DM picks."
+          subtitle="Tap a story or write your own world. Leave it blank and the DM picks."
         />
       </div>
       <p className="relative z-10 mt-6 text-xs text-[var(--muted)]">
