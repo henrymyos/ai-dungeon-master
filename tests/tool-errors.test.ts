@@ -78,6 +78,13 @@ test("findItem takes singular for plural, the exact name first, and never anothe
   assert.equal(findItem([{ item: "Arrows", quantity: 5 }, { item: "Arrow", quantity: 20 }], "arrow")?.quantity, 20);
 });
 
+test("findItem tells look-alike items apart and pairs pie with pies, both ways", () => {
+  const same = (a: string, b: string) => [[a, b], [b, a]].map(([held, name]) => !!findItem([{ item: held, quantity: 1 }], name));
+  for (const [a, b] of [["Cap", "Cape"], ["Cap", "Capes"], ["Plan", "Plane"], ["Princes", "Princess"]]) assert.deepEqual(same(a, b), [false, false], `${a}/${b}`);
+  for (const [a, b] of [["Pie", "Pies"], ["Cookie", "Cookies"], ["Cape", "Capes"], ["Healing berry", "Healing berries"], ["Glass", "Glasses"], ["Potato", "Potatoes"], ["Spellbook (battered)", "Spellbooks (battered)"]])
+    assert.deepEqual(same(a, b), [true, true], `${a}/${b}`);
+});
+
 test("a skill roll whose skill can't be read fails instead of dropping the bonus", async (t) => {
   const { result } = await run(t, "roll_dice", { sides: 20, reason: "sneak", skill_name: "Stealth" }, failed);
   assert.ok(result instanceof Error);

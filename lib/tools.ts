@@ -127,12 +127,30 @@ export function pickByName<T extends { name: string }>(
   return rows?.find((r) => r.name.toLowerCase() === want) ?? null;
 }
 
+/** Whether two words are the same but for number. They are compared as a pair: cutting
+ *  the ending off each one made "Cape" a "Cap" and kept "Pie" from "Pies". */
+function sameWord(a: string, b: string) {
+  const [one, many] = a.length < b.length ? [a, b] : [b, a];
+  return (
+    many === one ||
+    (many === `${one}s` && !one.endsWith("s")) ||
+    (many === `${one}es` && /([osxz]|[cs]h)$/.test(one)) ||
+    many === one.replace(/(?<=[^aeiou])y$/, "ies")
+  );
+}
+
 /** The stack the DM means: exact name first, then singular or plural ("Arrows" for the
  *  Ranger's "Arrow"), or a found arrow starts a second pile that can't be shot. */
 export function findItem(inv: InventoryItem[], name: string): InventoryItem | undefined {
   const lower = (s: string) => s.trim().toLowerCase();
-  const stem = (s: string) => lower(s).replace(/ies\b/g, "y").replace(/(?<=\w{2})(es|e|s)\b/g, "");
-  return inv.find((i) => lower(i.item) === lower(name)) ?? inv.find((i) => stem(i.item) === stem(name));
+  const want = lower(name).split(/\b/);
+  return (
+    inv.find((i) => lower(i.item) === lower(name)) ??
+    inv.find((i) => {
+      const words = lower(i.item).split(/\b/);
+      return words.length === want.length && words.every((w, n) => sameWord(w, want[n]));
+    })
+  );
 }
 
 /** Reported as done, a near-miss name ("Lost Sword" for "Find the Lost Sword")
