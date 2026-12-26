@@ -26,6 +26,11 @@ html, body {
   overflow-x: hidden;
 }
 
+/* "hidden" on <body> as well would make it a scroller of its own, and sticky footers would never stick. */
+body {
+  overflow-x: clip;
+}
+
 /* iOS Safari needs explicit safe-area handling on the bottom input bar
    so the home-indicator doesn't overlap the textarea, plus a stable
    viewport height to survive keyboard-open. */
