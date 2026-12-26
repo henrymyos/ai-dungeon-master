@@ -8,6 +8,7 @@ import {
   type StatusKind,
 } from "@/lib/db";
 import { refreshPortraitInBackground } from "@/lib/portrait";
+import { ATTRIBUTE_LABEL, modifier, type Attribute } from "@/lib/attributes";
 
 /** Result of a single tool invocation. The shape is what we send back to
  *  Claude as the tool_result content AND what we emit to the client as a
@@ -25,6 +26,8 @@ export type ToolEvent =
       advantage: "normal" | "advantage" | "disadvantage";
       skill_name?: string;
       skill_bonus?: number;
+      attribute?: Attribute;
+      attribute_bonus?: number;
     }
   | {
       kind: "update_hp";
@@ -249,16 +252,24 @@ export async function executeTool(
         displayRolls = rolls;
       }
 
-      // Skill bonus: look up the trained skill level on the character.
+      // Checks only: on a damage die a weak attribute could take the total below zero.
+      const attribute =
+        sides === 20 && count === 1 && Object.hasOwn(ATTRIBUTE_LABEL, String(args.attribute))
+          ? (args.attribute as Attribute)
+          : undefined;
+
+      // Look up the trained skill level and the attribute on the character.
       let skillBonus = 0;
-      if (skillName) {
+      let attributeBonus = 0;
+      if (skillName || attribute) {
         const { data: ch } = await db()
           .from("dm_characters")
-          .select("skills")
+          .select("skills, attributes")
           .eq("campaign_id", campaignId)
           .maybeSingle()
           .throwOnError();
-        if (ch?.skills) {
+        if (attribute) attributeBonus = modifier(ch?.attributes?.[attribute] ?? 10);
+        if (skillName && ch?.skills) {
           const match = (ch.skills as { name: string; level: number }[]).find(
             (s) => s.name.toLowerCase() === skillName.toLowerCase(),
           );
@@ -272,10 +283,12 @@ export async function executeTool(
         sides,
         count: useAdv ? 1 : count,
         rolls: displayRolls,
-        total: baseTotal + skillBonus,
+        total: baseTotal + skillBonus + attributeBonus,
         advantage,
         skill_name: skillName,
         skill_bonus: skillBonus,
+        attribute,
+        attribute_bonus: attributeBonus,
       };
     }
     case "update_hp": {

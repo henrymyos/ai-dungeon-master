@@ -7,6 +7,7 @@ import { useIsClient } from "@/lib/use-is-client";
 import { usePicture } from "@/lib/use-picture";
 import type { DmCharacter, DmWorld, StatusKind } from "@/lib/db";
 import { minutesLeft, timeLeft } from "@/lib/status";
+import { modifier, signed } from "@/lib/attributes";
 import { CloseIcon } from "@/components/icons";
 
 const CLASSES = ["Wanderer", "Fighter", "Rogue", "Mage", "Ranger"] as const;
@@ -207,6 +208,9 @@ function Stat({ label, value }: { label: string; value: number }) {
       </p>
       <p className="text-sm font-mono text-zinc-100 leading-none mt-0.5">
         {value}
+        {modifier(value) !== 0 && (
+          <span className="ml-1 text-xs text-[var(--muted)]">{signed(modifier(value))}</span>
+        )}
       </p>
     </div>
   );

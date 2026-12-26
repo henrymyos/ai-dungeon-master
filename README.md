@@ -10,7 +10,7 @@ Built on Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 · Anth
 
 You type an action. Claude streams a few paragraphs of vivid narration. Behind the scenes it's calling a fleet of structured tools — rolling dice, taking your HP, putting items in your pack, recording the NPCs you've met, advancing the in-world clock, generating a scene illustration, and quietly pushing you through the next beat of a hidden 3-act arc that was generated when you started the campaign.
 
-Finishing a quest raises the skill it leaned on. Your character sheet, world state, quest log, and a per-character portrait that adapts to your gear all live in a left sidebar. Everything persists across reloads.
+Your class counts: strength, dexterity and wits add to the d20 checks that lean on them. Finishing a quest raises the skill it leaned on. Your character sheet, world state, quest log, and a per-character portrait that adapts to your gear all live in a left sidebar. Everything persists across reloads.
 
 ## Features
 

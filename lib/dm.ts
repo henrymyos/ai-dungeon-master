@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { DmCharacter, DmWorld } from "@/lib/db";
 import { worldStateForPrompt } from "@/lib/world";
+import { modifier, signed, type Attribute } from "@/lib/attributes";
 
 const MODEL = "claude-haiku-4-5-20251001";
 
@@ -86,7 +87,7 @@ export function buildDynamicStateBlock(
       character.inventory
         .map((i) => `${i.item}${i.quantity > 1 ? ` (×${i.quantity})` : ""}`)
         .join(", ") || "nothing";
-    const attrs = character.attributes;
+    const attr = (a: Attribute) => `${character.attributes[a]} (${signed(modifier(character.attributes[a]))})`;
     const skills =
       character.skills && character.skills.length > 0
         ? character.skills.map((s) => `${s.name} ${s.level}`).join(", ")
@@ -96,7 +97,7 @@ export function buildDynamicStateBlock(
       `Name: ${character.name}`,
       `Class: ${character.class}`,
       `HP: ${character.hp} / ${character.max_hp}${character.hp <= 0 ? " (down: bring them round this turn, at a price)" : ""}`,
-      `Attributes: STR ${attrs.strength} · DEX ${attrs.dexterity} · WITS ${attrs.wits}`,
+      `Attributes (pass attribute to roll_dice for the player's checks): STR ${attr("strength")} · DEX ${attr("dexterity")} · WITS ${attr("wits")}`,
       `Trained skills (pass skill_name to roll_dice when relevant): ${skills}`,
       `Carrying: ${inv}`,
     ];
@@ -146,6 +147,12 @@ export const DM_TOOLS: Anthropic.Tool[] = [
           type: "string",
           description:
             "If this roll uses a skill the player has trained, pass its exact name (e.g. 'Stealth', 'Lockpicking'). The skill's level is added to the roll automatically.",
+        },
+        attribute: {
+          type: "string",
+          enum: ["strength", "dexterity", "wits"],
+          description:
+            "For the player's own d20 checks: the attribute it leans on (strength = force, melee, endurance; dexterity = aim, stealth, reflexes; wits = magic, knowledge, persuasion, noticing). Its modifier is added automatically, so don't add it again. Omit when someone else rolls.",
         },
       },
       required: ["sides", "reason"],

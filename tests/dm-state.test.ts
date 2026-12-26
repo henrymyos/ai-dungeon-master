@@ -50,7 +50,7 @@ test("empty state builds an empty block", () => {
 test("character sheet lists HP, stats, skills, stacked items and trimmed backstory", () => {
   const out = buildDynamicStateBlock(hero, null);
   assert.match(out, /HP: 7 \/ 10/);
-  assert.match(out, /STR 1 · DEX 3 · WITS 2/);
+  assert.match(out, /STR 1 \(−5\) · DEX 3 \(−4\) · WITS 2 \(−4\)/);
   assert.match(out, /Stealth 2/);
   assert.match(out, /Carrying: Rope, Arrow \(×12\)/);
   assert.match(out, /verbatim\): Raised by smugglers\.$/m);
