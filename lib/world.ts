@@ -216,11 +216,17 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
     lines.push(
       `[HIDDEN DM NOTES — do not narrate verbatim, just nudge toward]`,
     );
-    if (cur) lines.push(`Current beat (${cur.act}): ${cur.title} — ${cur.goal}`);
+    if (cur && world.current_beat >= flat.length)
+      lines.push(
+        `The planned story is over (it ended with "${cur.title}"). Don't replay it: let the player enjoy what they won, and let new trouble grow from what they did.`,
+      );
+    else if (cur) lines.push(`Current beat (${cur.act}): ${cur.title} — ${cur.goal}`);
     if (next)
       lines.push(`Next beat (${next.act}): ${next.title} — ${next.goal}`);
-    if (!next)
-      lines.push(`This is the final beat. When resolved, close the campaign.`);
+    if (world.current_beat === flat.length - 1)
+      lines.push(
+        `This is the last beat planned. When its goal is reached, give it a real ending and call advance_arc; the player can play on after it.`,
+      );
   }
 
   if (world.quests.filter((q) => q.status === "active").length > 0) {

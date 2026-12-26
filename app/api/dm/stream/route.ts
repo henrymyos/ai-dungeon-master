@@ -8,6 +8,7 @@ import {
   DM_MODEL,
   DM_TOOLS,
 } from "@/lib/dm";
+import { beatsOf, writeNextChapter } from "@/lib/arc";
 import { beforeTurn, restoreTurn } from "@/lib/before-turn";
 import { executeTool, type ToolEvent } from "@/lib/tools";
 type SceneEvent = Extract<ToolEvent, { kind: "set_scene" }>;
@@ -149,6 +150,7 @@ export async function POST(req: Request) {
     return storyUnread();
   }
   const { recap, recent } = context;
+  let arcDone = !!world.arc && world.current_beat >= beatsOf(world.arc).length;
 
   const { body, finished } = sseStream(async (send, gone) => {
     const totals = {
@@ -324,6 +326,7 @@ export async function POST(req: Request) {
             if (event.kind === "set_scene") drawScene(event);
             else {
               changed = true;
+              if (event.kind === "advance_arc") arcDone = event.new_beat >= event.total_beats;
               send({ type: "tool", event });
             }
             toolResultContent.push({
@@ -463,9 +466,13 @@ export async function POST(req: Request) {
   // Then, once the campaign has gotten long, old turns are folded into a recap
   // for the next turn, when nobody is waiting (on failure it sends full history).
   after(() =>
-    finished
-      .then(() => summarizeCampaignIfNeeded(campaignId))
-      .catch((e) => console.warn("recap failed", e)),
+    finished.then(() =>
+      Promise.all([
+        summarizeCampaignIfNeeded(campaignId).catch((e) => console.warn("recap failed", e)),
+        // Failed, it is asked for again after the next turn.
+        arcDone && writeNextChapter(campaignId).catch((e) => console.warn("next chapter failed", e)),
+      ]),
+    ),
   );
 
   return new Response(body, {

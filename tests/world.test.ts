@@ -58,15 +58,17 @@ test("worldStateForPrompt shows current and next beat across acts", () => {
   const out = worldStateForPrompt({ ...base, arc, current_beat: 0 });
   assert.match(out, /Current beat \(Act I\): Arrival — reach town/);
   assert.match(out, /Next beat \(Act II\): Heist — steal the key/);
-  assert.doesNotMatch(out, /final beat/);
+  assert.doesNotMatch(out, /last beat planned/);
 });
 
-test("worldStateForPrompt clamps a beat index past the end to the final beat", () => {
-  for (const current_beat of [2, 99]) {
-    const out = worldStateForPrompt({ ...base, arc, current_beat });
-    assert.match(out, /Current beat \(Act II\): Finale — escape/);
-    assert.doesNotMatch(out, /Next beat/);
-    assert.match(out, /This is the final beat/);
+test("worldStateForPrompt asks for an ending on the last beat, and doesn't replay it once played", () => {
+  const last = worldStateForPrompt({ ...base, arc, current_beat: 2 });
+  assert.match(last, /Current beat \(Act II\): Finale — escape\nThis is the last beat planned/);
+  assert.doesNotMatch(last, /Next beat/);
+  for (const current_beat of [3, 99]) {
+    const over = worldStateForPrompt({ ...base, arc, current_beat });
+    assert.match(over, /The planned story is over \(it ended with "Finale"\)/);
+    assert.doesNotMatch(over, /Current beat|last beat planned/);
   }
 });
 
