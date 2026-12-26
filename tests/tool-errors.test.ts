@@ -85,6 +85,20 @@ test("findItem tells look-alike items apart and pairs pie with pies, both ways",
     assert.deepEqual(same(a, b), [true, true], `${a}/${b}`);
 });
 
+test("a d20 check adds the attribute's modifier and the skill; other dice and unknown attributes don't", async (t) => {
+  const sheet = () => Response.json({ skills: [{ name: "Stealth", level: 2 }], attributes: { strength: 7, dexterity: 14, wits: 11 } });
+  const bonus = async (input: Record<string, unknown>) => {
+    const r = (await run(t, "roll_dice", { sides: 20, reason: "sneak", ...input }, sheet)).result as { total: number; rolls: number[] };
+    return r.total - r.rolls.reduce((a, b) => a + b, 0);
+  };
+  assert.equal(await bonus({ attribute: "dexterity", skill_name: "Stealth" }), 4);
+  assert.equal(await bonus({ attribute: "strength" }), -2);
+  assert.equal(await bonus({ attribute: "wits" }), 0);
+  assert.equal(await bonus({ attribute: "strength", sides: 6 }), 0);
+  assert.equal(await bonus({ attribute: "strength", count: 2 }), 0);
+  assert.equal(await bonus({ attribute: "toString" }), 0);
+});
+
 test("a skill roll whose skill can't be read fails instead of dropping the bonus", async (t) => {
   const { result } = await run(t, "roll_dice", { sides: 20, reason: "sneak", skill_name: "Stealth" }, failed);
   assert.ok(result instanceof Error);

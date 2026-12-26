@@ -21,6 +21,7 @@ import {
   setTtsEnabled,
   speak,
 } from "@/lib/speech";
+import { ATTRIBUTE_LABEL, signed } from "@/lib/attributes";
 import { ambient } from "@/lib/ambient";
 import { actionIdeas } from "@/lib/ideas";
 import { readDraft, saveDraft } from "@/lib/draft";
@@ -1473,8 +1474,15 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
     const skillLabel = event.skill_name
       ? ` · ${event.skill_name}${event.skill_bonus ? ` +${event.skill_bonus}` : ""}`
       : "";
-    title = `${event.count}d${event.sides} — ${event.reason}${advLabel}${skillLabel}`;
-    if (event.advantage !== "normal" && event.rolls.length === 2) {
+    const attributeLabel =
+      event.attribute && event.attribute_bonus
+        ? ` · ${ATTRIBUTE_LABEL[event.attribute]} ${signed(event.attribute_bonus)}`
+        : "";
+    title = `${event.count}d${event.sides} — ${event.reason}${advLabel}${skillLabel}${attributeLabel}`;
+    if (
+      (event.advantage !== "normal" && event.rolls.length === 2) ||
+      (event.rolls.length === 1 && event.rolls[0] !== event.total)
+    ) {
       detail = `[${event.rolls.join(", ")}] → ${event.total}`;
     } else if (event.rolls.length > 1) {
       detail = `${event.rolls.join(" + ")} = ${event.total}`;
