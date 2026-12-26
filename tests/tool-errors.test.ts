@@ -80,8 +80,8 @@ test("findItem takes singular for plural, the exact name first, and never anothe
 
 test("findItem tells look-alike items apart and pairs pie with pies, both ways", () => {
   const same = (a: string, b: string) => [[a, b], [b, a]].map(([held, name]) => !!findItem([{ item: held, quantity: 1 }], name));
-  for (const [a, b] of [["Cap", "Cape"], ["Cap", "Capes"], ["Plan", "Plane"], ["Princes", "Princess"]]) assert.deepEqual(same(a, b), [false, false], `${a}/${b}`);
-  for (const [a, b] of [["Pie", "Pies"], ["Cookie", "Cookies"], ["Cape", "Capes"], ["Healing berry", "Healing berries"], ["Glass", "Glasses"], ["Potato", "Potatoes"], ["Spellbook (battered)", "Spellbooks (battered)"]])
+  for (const [a, b] of [["Cap", "Cape"], ["Cap", "Capes"], ["Plan", "Plane"], ["Princes", "Princess"], ["Cloak", "Cloves"]]) assert.deepEqual(same(a, b), [false, false], `${a}/${b}`);
+  for (const [a, b] of [["Pie", "Pies"], ["Cookie", "Cookies"], ["Cape", "Capes"], ["Healing berry", "Healing berries"], ["Glass", "Glasses"], ["Potato", "Potatoes"], ["Throwing knife", "Throwing knives"], ["Leaf", "Leaves"], ["Cuff", "Cuffs"], ["Spellbook (battered)", "Spellbooks (battered)"]])
     assert.deepEqual(same(a, b), [true, true], `${a}/${b}`);
 });
 
