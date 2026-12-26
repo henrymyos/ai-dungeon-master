@@ -121,6 +121,28 @@ async function main() {
   saveDraft("new-adventure", "");
   await app.show({ ...form, open: true });
   assert.equal(document.querySelector("textarea")!.value, "", "a used scenario is not offered again");
+
+  // A class picked for a starter's story is the player's own choice: another starter must offer it back.
+  const starter = async (title: string) => {
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(title))!;
+    await act(async () => button.click());
+  };
+  await starter("The midnight heist");
+  await starter("The haunted lighthouse");
+  assert.doesNotMatch(document.body.textContent!, /Replaced\. Undo/, "two untouched starters leave nothing to undo");
+  const kept = () => JSON.parse(readDraft("new-adventure"));
+  for (const next of ["The midnight heist", "The haunted lighthouse"]) {
+    await starter("The midnight heist");
+    await starter("Rogue"); // Opens the class list.
+    await starter("Mage");
+    const mine = kept();
+    assert.equal(mine.cls, "Mage");
+    await starter(next);
+    assert.notEqual(kept().cls, "Mage");
+    await press("Replaced. Undo");
+    assert.deepEqual(kept(), mine, `${next}: Undo brings the class back`);
+    await press("Clear");
+  }
   await app.close();
 }
 
