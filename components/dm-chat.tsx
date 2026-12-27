@@ -1517,7 +1517,7 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
   } else if (event.kind === "start_encounter") {
     glyph = "⚔️";
     tone = "bad";
-    title = `Encounter — ${event.encounter}`;
+    title = event.joined ? `More foes join — ${event.encounter}` : `Encounter — ${event.encounter}`;
     detail = `${event.enemies.length} foe${event.enemies.length === 1 ? "" : "s"}`;
   } else if (event.kind === "damage_enemy") {
     glyph = event.defeated ? "💀" : "🗡️";

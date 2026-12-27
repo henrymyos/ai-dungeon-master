@@ -104,11 +104,11 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
   assert.deepEqual(wrote("POST", "dm_enemies")!.body, [wolf]);
   // Everything the turn added goes, never without a limit in time and owner.
   const gone = writes.filter((w) => w.method === "DELETE" && w.table !== "dm_messages");
-  assert.equal(gone.length, 6);
+  assert.equal(gone.length, 7);
   for (const w of gone) {
     const limits = [...w.query.values()];
     assert.ok(limits.includes(`gte.${since}`), w.table);
-    assert.ok(limits.includes(w.table === "dm_statuses" ? "eq.c1" : `eq.${id}`), w.table);
+    assert.ok(limits.includes(w.table === "dm_statuses" ? "eq.c1" : w.table === "dm_enemies" ? "eq.f1" : `eq.${id}`), w.table);
   }
 
   // A refused write leaves the turn in place, so Undo can be tried again.

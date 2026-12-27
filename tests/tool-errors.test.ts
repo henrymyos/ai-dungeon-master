@@ -176,6 +176,32 @@ test("enemies that share a name are told apart, so hits don't scatter between th
   const names = (list: string[]) => numberTwins(list.map((name) => ({ name }))).map((e) => e.name);
   assert.deepEqual(names(["Goblin", "Wolf", "goblin"]), ["Goblin 1", "Wolf", "goblin 2"]);
   assert.deepEqual(names(["Goblin", "Goblin Archer"]), ["Goblin", "Goblin Archer"]);
+  // Reinforcements never take a name that is already in the fight.
+  const join = (list: string[], taken: string[]) => numberTwins(list.map((name) => ({ name })), taken).map((e) => e.name);
+  assert.deepEqual(join(["Goblin"], ["goblin"]), ["Goblin 2"]);
+  assert.deepEqual(join(["Goblin", "Goblin", "Wolf"], ["Goblin 1", "Goblin 2"]), ["Goblin 3", "Goblin 4", "Wolf"]);
+});
+
+test("reinforcements join the fight under way; without the flag, or without a fight, a new one starts", async (t) => {
+  for (const [joins, active, started] of [[true, true, false], [true, false, true], [false, true, true]]) {
+    const writes: { method: string; table: string; body: unknown }[] = [];
+    t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const table = new URL(String(url)).pathname.split("/").pop()!;
+      if (method === "GET") return Response.json(active ? [{ id: "old", name: "Ambush", dm_enemies: [{ name: "Goblin" }] }] : []);
+      writes.push({ method, table, body: JSON.parse(String(init?.body)) });
+      return Response.json(table === "dm_encounters" && method === "POST" ? { id: "new" } : null);
+    });
+    const event = await executeTool(
+      "start_encounter",
+      { name: "Second wave", joins_current: joins, enemies: [{ name: "Goblin", hp: 7 }] },
+      "11111111-1111-4111-8111-111111111111",
+    );
+    assert.equal(writes.some((w) => w.table === "dm_encounters"), started);
+    const [enemy] = writes.find((w) => w.table === "dm_enemies")!.body as { encounter_id: string; name: string }[];
+    assert.deepEqual([enemy.encounter_id, enemy.name], started ? ["new", "Goblin"] : ["old", "Goblin 2"]);
+    assert.deepEqual("encounter" in event && [event.encounter, event.joined], started ? ["Second wave", undefined] : ["Ambush", true]);
+  }
 });
 
 test("a skill goes up one level, a new one starts at 1, and 5 is the top", () => {

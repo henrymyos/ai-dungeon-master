@@ -80,6 +80,8 @@ export type ToolEvent =
       encounter: string;
       description: string;
       enemies: { name: string; hp: number; max_hp: number; description: string | null }[];
+      /** They came into a fight already under way. */
+      joined?: true;
     }
   | {
       kind: "damage_enemy";
@@ -178,14 +180,18 @@ function clamp(n: number, lo: number, hi: number) {
 }
 
 /** Enemies that share a name get a number ("Goblin 1", "Goblin 2"), or each hit
- *  could land on a different one and the DM couldn't say which it meant. */
-export function numberTwins<T extends { name: string }>(enemies: T[]): T[] {
-  const key = (e: T) => e.name.toLowerCase();
-  return enemies.map((e, i) => {
-    const twins = enemies.filter((o) => key(o) === key(e));
-    return twins.length > 1
-      ? { ...e, name: `${e.name} ${enemies.slice(0, i + 1).filter((o) => key(o) === key(e)).length}` }
-      : e;
+ *  could land on a different one and the DM couldn't say which it meant.
+ *  `taken`: names already in the fight, which keep theirs. */
+export function numberTwins<T extends { name: string }>(enemies: T[], taken: string[] = []): T[] {
+  const key = (name: string) => name.toLowerCase();
+  const used = new Set(taken.map(key));
+  return enemies.map((e) => {
+    const base = key(e.name);
+    if (enemies.filter((o) => key(o.name) === base).length < 2 && !used.has(base) && !used.has(`${base} 1`)) return e;
+    let n = used.has(base) ? 2 : 1;
+    while (used.has(`${base} ${n}`)) n++;
+    used.add(`${base} ${n}`);
+    return { ...e, name: `${e.name} ${n}` };
   });
 }
 
@@ -682,44 +688,59 @@ export async function executeTool(
       if (enemiesIn.length === 0) throw new Error("At least one enemy required");
 
       const admin = db();
-      // Resolve any prior active encounter — only one can be active at a time.
-      await admin
-        .from("dm_encounters")
-        .update({ status: "resolved", ended_at: new Date().toISOString() })
-        .eq("campaign_id", campaignId)
-        .eq("status", "active")
-        .throwOnError();
+      const { data: current } = args.joins_current === true
+        ? await admin
+            .from("dm_encounters")
+            .select("id, name, dm_enemies(name)")
+            .eq("campaign_id", campaignId)
+            .eq("status", "active")
+            .maybeSingle()
+            .throwOnError()
+        : { data: null };
+      let enc: { id: string } | null = current;
+      if (!enc) {
+        // Resolve any prior active encounter — only one can be active at a time.
+        await admin
+          .from("dm_encounters")
+          .update({ status: "resolved", ended_at: new Date().toISOString() })
+          .eq("campaign_id", campaignId)
+          .eq("status", "active")
+          .throwOnError();
 
-      const { data: enc, error } = await admin
-        .from("dm_encounters")
-        .insert({
-          campaign_id: campaignId,
-          name: encName,
-          description: description || null,
-          status: "active",
-        })
-        .select()
-        .single();
-      if (error || !enc) throw new Error("Couldn't start encounter");
+        const { data, error } = await admin
+          .from("dm_encounters")
+          .insert({
+            campaign_id: campaignId,
+            name: encName,
+            description: description || null,
+            status: "active",
+          })
+          .select()
+          .single();
+        if (error || !data) throw new Error("Couldn't start encounter");
+        enc = data as { id: string };
+      }
+      const encounterId = enc.id;
 
       const enemyRows = numberTwins(enemiesIn
         .filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null)
         .map((e) => ({
-          encounter_id: enc.id,
+          encounter_id: encounterId,
           name: String(e.name ?? "").trim() || "Enemy",
           hp: clamp(Number(e.hp ?? 10) | 0, 1, 999),
           max_hp: clamp(Number(e.hp ?? 10) | 0, 1, 999),
           description:
             typeof e.description === "string" ? e.description : null,
-        })));
+        })), current?.dm_enemies.map((e) => e.name));
       if (enemyRows.length > 0) {
         await admin.from("dm_enemies").insert(enemyRows).throwOnError();
       }
 
       return {
         kind: "start_encounter",
-        encounter: encName,
+        encounter: current?.name ?? encName,
         description,
+        ...(current && { joined: true as const }),
         enemies: enemyRows.map((e) => ({
           name: e.name,
           hp: e.hp,
