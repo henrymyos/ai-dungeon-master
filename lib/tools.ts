@@ -208,15 +208,17 @@ export function numberTwins<T extends { name: string }>(enemies: T[], taken: str
 }
 
 /** The active enemy the DM means: exact name first, then a substring either way,
- *  so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. */
+ *  so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. The name of a
+ *  fallen one is nobody: a second blow to "Goblin 1" must not hit "Goblin 10". */
 export function pickEnemy<T extends { name: string; is_active: boolean }>(
   enemies: T[] | null,
   target: string,
 ): T | undefined {
   const t = target.toLowerCase();
   const up = (enemies ?? []).filter((e) => e.is_active);
+  const named = enemies?.filter((e) => e.name.toLowerCase() === t);
+  if (named?.length) return named.find((e) => e.is_active);
   return (
-    up.find((e) => e.name.toLowerCase() === t) ??
     up.find((e) => e.name.toLowerCase().includes(t) || t.includes(e.name.toLowerCase()))
   );
 }
