@@ -929,31 +929,38 @@ export async function executeTool(
       const played = (n: number) => arc!.acts.slice(0, n + 1).reduce((sum, a) => sum + a.beats.length, 0);
       const actDone = nextBeat > beat && arc!.acts.some((_, n) => played(n) === nextBeat);
       let tougher: { hp: number; max_hp: number } | undefined;
-      // HP first, beat last, like a quest's skill: a failed write must not cost the reward.
-      if (actDone) {
-        const { data: ch } = await admin
+      const saveHp = (hp: { hp: number; max_hp: number }) =>
+        admin
           .from("dm_characters")
-          .select("hp, max_hp")
-          .eq("campaign_id", campaignId)
-          .maybeSingle()
-          .throwOnError();
-        if (ch) {
-          tougher = { hp: ch.hp + ACT_HP, max_hp: ch.max_hp + ACT_HP };
-          await admin
+          .update({ ...hp, updated_at: new Date().toISOString() })
+          .eq("campaign_id", campaignId);
+      const { data: ch } = actDone
+        ? await admin
             .from("dm_characters")
-            .update({ ...tougher, updated_at: new Date().toISOString() })
+            .select("hp, max_hp")
             .eq("campaign_id", campaignId)
-            .throwOnError();
-        }
+            .maybeSingle()
+            .throwOnError()
+        : { data: null };
+      // HP first, beat last, like a quest's skill: a failed write must not cost the reward.
+      if (ch) {
+        tougher = { hp: ch.hp + ACT_HP, max_hp: ch.max_hp + ACT_HP };
+        await saveHp(tougher).throwOnError();
       }
-      await admin
-        .from("dm_campaigns")
-        .update({
-          current_beat: nextBeat,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", campaignId)
-        .throwOnError();
+      try {
+        await admin
+          .from("dm_campaigns")
+          .update({
+            current_beat: nextBeat,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", campaignId)
+          .throwOnError();
+      } catch (e) {
+        // The DM is told it failed and asks again: with the HP kept, the same act would pay twice.
+        if (ch) await saveHp({ hp: ch.hp, max_hp: ch.max_hp });
+        throw e;
+      }
       return {
         kind: "advance_arc",
         new_beat: nextBeat,

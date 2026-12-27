@@ -11,6 +11,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const sent: string[] = [];
 let answerRewind = () => {};
+let reply = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url.endsWith("/messages")) {
     const id = url.split("/")[3];
@@ -23,7 +24,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     await new Promise<void>((go) => (answerRewind = go));
     return Response.json({ lastUserAction: "a action" });
   }
-  return new Response('data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n');
+  return new Response(reply);
 }) as typeof fetch;
 
 async function main() {
@@ -113,6 +114,17 @@ async function main() {
     await press(take);
     await app.close();
   }
+
+  // The last beat of a story ends an act too: its card says both what that gave and that the story goes on.
+  localStorage.setItem("dm_display_mode", "chat");
+  saveDraft("a", "I go home");
+  const event = { kind: "advance_arc", new_beat: 3, beat_title: null, total_beats: 3, note: null, tougher: { hp: 25, max_hp: 25 } };
+  reply = `data: ${JSON.stringify({ type: "tool", event })}\n\n${reply}`;
+  const ending = await open(DmChat as never, chat("a"));
+  await press("Send");
+  await pause();
+  assert.match(document.body.textContent!, /The end of this story.*max HP is now 25.*Play on: a new one grows from here/);
+  await ending.close();
 
   // The landing form's adventure can still be on its way when the sidebar's form takes over.
   saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
