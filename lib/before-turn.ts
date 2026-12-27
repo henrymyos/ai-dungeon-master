@@ -1,13 +1,14 @@
 import { db, type DmCharacter, type DmWorld } from "@/lib/db";
+import { nameKey } from "@/lib/name-key";
 
 /**
  * What a turn may change, as it was when the turn began, so undoing it gives back the HP,
  * items and world too. Kept in `scene` of the player's own row, which only replies used.
- * `touched`: the lower-case names the turn's tools used, so a long story keeps rows small.
+ * `touched`: the names (nameKey) the turn's tools used, so a long story keeps rows small.
  */
 export function beforeTurn(character: DmCharacter | null, world: DmWorld, touched: Set<string>) {
   const { time_minutes, day_count, weather, current_beat, statuses, encounter } = world;
-  const used = (r: { name: string }) => touched.has(r.name.toLowerCase());
+  const used = (r: { name: string }) => touched.has(nameKey(r.name));
   return {
     character: character && {
       class: character.class,

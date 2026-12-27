@@ -294,3 +294,19 @@ test("a lore fact is written once, however often the DM records it", async (t) =
     assert.equal(methods.includes("POST"), writes, methods.join());
   }
 });
+
+test("a place named again with \"the\" updates its row instead of adding a second", async (t) => {
+  const urls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    urls.push(`${init?.method ?? "GET"} ${decodeURIComponent(String(url))}`);
+    return Response.json([{ id: "l1", name: "Rusty Tankard" }]);
+  });
+  const event = await executeTool("record_location", { name: "The Rusty Tankard", description: "Loud." }, "11111111-1111-4111-8111-111111111111");
+  assert.deepEqual(event, { kind: "record_location", name: "Rusty Tankard", description: "Loud.", isNew: false });
+  assert.match(urls[0].replaceAll("+", " "), /name=ilike\.%rusty tankard/);
+  assert.match(urls[1], /^PATCH .*id=eq\.l1/);
+});
+
+test("the pack holds one pile of a thing the DM names with an article", () => {
+  assert.equal(findItem([{ item: "Iron key", quantity: 1 }], "the iron key")?.item, "Iron key");
+});

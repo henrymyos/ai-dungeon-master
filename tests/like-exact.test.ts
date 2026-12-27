@@ -23,3 +23,13 @@ test("pickByName keeps only the exact case-insensitive name", () => {
   assert.equal(pickByName(rows, "A?B"), null);
   assert.equal(pickByName(null, "A*B"), null);
 });
+
+test("pickByName finds a name with or without its article, the exact one first", () => {
+  const rows = [{ name: "Rusty Tankard" }, { name: "The Hunt" }, { name: "Hunt" }, { name: "Thea" }];
+  const pick = (name: string) => pickByName(rows, name)?.name;
+  assert.equal(pick("the Rusty Tankard"), "Rusty Tankard");
+  assert.equal(pick("Hunt"), "Hunt");
+  assert.equal(pick("A hunt"), "The Hunt");
+  assert.equal(pick("a"), undefined);
+  assert.equal(pick("The Tankard"), undefined);
+});
