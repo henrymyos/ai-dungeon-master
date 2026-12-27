@@ -96,7 +96,7 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
 
   rows[1] = { ...action, scene };
   assert.equal(await undo(), 200);
-  assert.deepEqual(wrote("PATCH", "dm_characters")!.body, { hp: 20, inventory: hero.inventory, skills: [] });
+  assert.deepEqual(wrote("PATCH", "dm_characters")!.body, { hp: 20, max_hp: 20, inventory: hero.inventory, skills: [] });
   assert.equal(wrote("PATCH", "dm_characters")!.query.get("class"), "eq.Rogue");
   assert.deepEqual(wrote("PATCH", "dm_campaigns")!.body, { time_minutes: 600, day_count: 2, weather: "rain", current_beat: 1 });
   assert.deepEqual(wrote("POST", "dm_npcs")!.body, [mira]);

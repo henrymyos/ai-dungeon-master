@@ -48,7 +48,7 @@ test("a branch has the HP, items, clock and people of its message, not of today"
   const sent: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {};
   const mira = (attitude: string) => ({ id: "n1", campaign_id: "src", name: "Mira", attitude, first_seen_at: AT });
   const before = (hp: number, over: object) => ({
-    character: { class: "Rogue", hp, inventory: [{ name: "Rope", qty: 1 }], skills: [] },
+    character: { class: "Rogue", hp, max_hp: 10, inventory: [{ name: "Rope", qty: 1 }], skills: [] },
     campaign: { time_minutes: 600, day_count: 1, weather: "rain", current_beat: 1 },
     statuses: [
       { id: "s1", character_id: "c1", name: "Blessed", kind: "buff", description: "d", expires_at_minutes: null, created_at: AT },
@@ -70,7 +70,7 @@ test("a branch has the HP, items, clock and people of its message, not of today"
       return Response.json([{ before: before(9, {}) }, { before: before(4, { npcs: [mira("friendly")] }) }, { before: before(2, { npcs: [mira("hostile")] }) }]);
     }
     if (table === "dm_campaigns") return Response.json({ id: "src", title: "Keep", time_minutes: 1200, day_count: 6, weather: "snow", current_beat: 4 });
-    if (table === "dm_characters") return Response.json([{ id: "c1", name: "Ash", class: "Rogue", hp: 1, max_hp: 10, inventory: [] }]);
+    if (table === "dm_characters") return Response.json([{ id: "c1", name: "Ash", class: "Rogue", hp: 1, max_hp: 15, inventory: [] }]);
     if (table === "dm_npcs") return Response.json([mira("dead")]);
     const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
     return Response.json(one ? { id: 5, created_at: AT } : []);

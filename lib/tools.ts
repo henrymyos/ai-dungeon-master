@@ -113,6 +113,8 @@ export type ToolEvent =
       beat_title: string | null;
       total_beats: number;
       note: string | null;
+      /** The HP after a finished act raised it. */
+      tougher?: { hp: number; max_hp: number };
     };
 
 /** Escape LIKE wildcards for `.ilike("name", …)`: a model-chosen name like
@@ -166,6 +168,7 @@ function notFound(what: string, name: string, rows: { name: string }[] | null) {
 }
 
 const MAX_SKILL = 5;
+const ACT_HP = 5;
 
 /** The skills after one goes up a level, or a new one starts at 1; null when it can't rise. */
 export function trainSkill(skills: Skill[], name: string): { skills: Skill[]; skill: Skill } | null {
@@ -913,13 +916,36 @@ export async function executeTool(
       const arc = cam.story_arc as
         | { acts: { name: string; beats: { title: string; goal: string }[] }[] }
         | null;
+      const beat = cam.current_beat ?? 0;
       const flatBeats = arc
         ? arc.acts.flatMap((a) => a.beats.map((b) => b.title))
         : [];
       const total = flatBeats.length;
       // Counted anyway, the first beat would be skipped once the arc is written.
       if (!total) throw new Error("This adventure has no story arc yet.");
-      const nextBeat = Math.min((cam.current_beat ?? 0) + 1, total);
+      const nextBeat = Math.min(beat + 1, total);
+      // The end of an act: the next one starts here, or it was the last. The foes keep growing
+      // with the story, and the hero's HP never did.
+      const played = (n: number) => arc!.acts.slice(0, n + 1).reduce((sum, a) => sum + a.beats.length, 0);
+      const actDone = nextBeat > beat && arc!.acts.some((_, n) => played(n) === nextBeat);
+      let tougher: { hp: number; max_hp: number } | undefined;
+      // HP first, beat last, like a quest's skill: a failed write must not cost the reward.
+      if (actDone) {
+        const { data: ch } = await admin
+          .from("dm_characters")
+          .select("hp, max_hp")
+          .eq("campaign_id", campaignId)
+          .maybeSingle()
+          .throwOnError();
+        if (ch) {
+          tougher = { hp: ch.hp + ACT_HP, max_hp: ch.max_hp + ACT_HP };
+          await admin
+            .from("dm_characters")
+            .update({ ...tougher, updated_at: new Date().toISOString() })
+            .eq("campaign_id", campaignId)
+            .throwOnError();
+        }
+      }
       await admin
         .from("dm_campaigns")
         .update({
@@ -934,6 +960,7 @@ export async function executeTool(
         beat_title: flatBeats[nextBeat] ?? null,
         total_beats: total,
         note,
+        ...(tougher && { tougher }),
       };
     }
     case "end_encounter": {

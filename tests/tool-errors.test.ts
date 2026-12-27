@@ -172,6 +172,16 @@ test("advance_arc before the arc is written doesn't use up its first beat", asyn
   assert.ok(!methods.includes("PATCH"), methods.join());
 });
 
+test("the last beat of an act raises max HP once; other beats and a finished story don't", async (t) => {
+  const beats = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Beat ${i}`, goal: "" }));
+  const story_arc = { acts: [{ name: "I", beats: beats(2) }, { name: "II", beats: beats(3) }] };
+  for (const [current_beat, raised] of [[0, false], [1, true], [2, false], [4, true], [5, false]] as const) {
+    const { methods, result } = await run(t, "advance_arc", {}, () => Response.json({ current_beat, story_arc, hp: 3, max_hp: 20 }));
+    assert.deepEqual((result as { tougher?: object }).tougher, raised ? { hp: 8, max_hp: 25 } : undefined, `beat ${current_beat}`);
+    assert.equal(methods.filter((m) => m === "PATCH").length, raised ? 2 : 1);
+  }
+});
+
 test("enemies that share a name are told apart, so hits don't scatter between them", () => {
   const names = (list: string[]) => numberTwins(list.map((name) => ({ name }))).map((e) => e.name);
   assert.deepEqual(names(["Goblin", "Wolf", "goblin"]), ["Goblin 1", "Wolf", "goblin 2"]);

@@ -81,7 +81,7 @@ test("worldStateForPrompt keeps closed quests apart and marks defeated enemies",
     ({ name, description: `${name} desc`, status }) as DmWorld["quests"][number];
   const out = worldStateForPrompt({
     ...base,
-    quests: [q("Find the cat", "active"), q("Old job", "completed")],
+    quests: [q("Find the cat", "active"), { ...q("Old job", "completed"), notes: "The miller paid" }],
     encounter: {
       name: "Ambush",
       description: "",
@@ -93,7 +93,7 @@ test("worldStateForPrompt keeps closed quests apart and marks defeated enemies",
   });
   assert.match(out, /- Find the cat: Find the cat desc/);
   assert.doesNotMatch(out, /Old job desc/);
-  assert.match(out, /Closed quests \(.+\):\n- Old job \(completed\)\n/);
+  assert.match(out, /Closed quests \(.+\):\n- Old job \(completed\): The miller paid\n/);
   assert.match(out, /Active encounter: Ambush\n/);
   assert.match(out, /· Goblin \(3\/7 HP\)\n/);
   assert.match(out, /· Wolf \(defeated\) — grey/);
