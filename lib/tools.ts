@@ -9,6 +9,7 @@ import {
 } from "@/lib/db";
 import { refreshPortraitInBackground } from "@/lib/portrait";
 import { ATTRIBUTE_LABEL, modifier, type Attribute } from "@/lib/attributes";
+import { nameKey } from "@/lib/name-key";
 
 /** Result of a single tool invocation. The shape is what we send back to
  *  Claude as the tool_result content AND what we emit to the client as a
@@ -117,7 +118,7 @@ export type ToolEvent =
       tougher?: { hp: number; max_hp: number };
     };
 
-/** Escape LIKE wildcards for `.ilike("name", …)`: a model-chosen name like
+/** Escape LIKE wildcards for `.ilike(…)`: a model-chosen name like
  *  "100%" or "Old_Tom" must not match other rows. PostgREST turns every "*"
  *  into "%" and has no escape for it, so "*" becomes "_" (still matches the
  *  literal "*") and pickByName() makes the result exact. */
@@ -125,13 +126,20 @@ export function likeExact(s: string) {
   return s.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "_");
 }
 
-/** The row whose name equals `name` case-insensitively, from the ilike rows. */
+/** The ilike pattern for every row pickByName() may take: the name, with any "the" before it. */
+const likeName = (name: string) => `%${likeExact(nameKey(name))}`;
+
+/** The row called `name` whatever its capitals; failing that, the same name with or without "the". */
 export function pickByName<T extends { name: string }>(
   rows: T[] | null,
   name: string,
 ): T | null {
   const want = name.toLowerCase();
-  return rows?.find((r) => r.name.toLowerCase() === want) ?? null;
+  return (
+    rows?.find((r) => r.name.toLowerCase() === want) ??
+    rows?.find((r) => nameKey(r.name) === nameKey(name)) ??
+    null
+  );
 }
 
 /** Whether two words are the same but for number. They are compared as a pair: cutting
@@ -150,12 +158,11 @@ function sameWord(a: string, b: string) {
 /** The stack the DM means: exact name first, then singular or plural ("Arrows" for the
  *  Ranger's "Arrow"), or a found arrow starts a second pile that can't be shot. */
 export function findItem(inv: InventoryItem[], name: string): InventoryItem | undefined {
-  const lower = (s: string) => s.trim().toLowerCase();
-  const want = lower(name).split(/\b/);
+  const want = nameKey(name).split(/\b/);
   return (
-    inv.find((i) => lower(i.item) === lower(name)) ??
+    inv.find((i) => nameKey(i.item) === nameKey(name)) ??
     inv.find((i) => {
-      const words = lower(i.item).split(/\b/);
+      const words = nameKey(i.item).split(/\b/);
       return words.length === want.length && words.every((w, n) => sameWord(w, want[n]));
     })
   );
@@ -432,7 +439,7 @@ export async function executeTool(
         .from("dm_npcs")
         .select("id, relationship, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(npcName))
+        .ilike("name", likeName(npcName))
         .throwOnError();
       const existing = pickByName(matches, npcName);
 
@@ -453,7 +460,7 @@ export async function executeTool(
           .throwOnError();
         return {
           kind: "record_npc",
-          name: npcName,
+          name: existing.name,
           description,
           attitude,
           relationship:
@@ -494,7 +501,7 @@ export async function executeTool(
         .from("dm_locations")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(locName))
+        .ilike("name", likeName(locName))
         .throwOnError();
       const existing = pickByName(matches, locName);
 
@@ -510,7 +517,7 @@ export async function executeTool(
           .throwOnError();
         return {
           kind: "record_location",
-          name: locName,
+          name: existing.name,
           description,
           isNew: false,
         };
@@ -631,7 +638,7 @@ export async function executeTool(
         .from("dm_statuses")
         .select("id, name")
         .eq("character_id", ch.id)
-        .ilike("name", likeExact(statusName))
+        .ilike("name", likeName(statusName))
         .throwOnError();
       const existing = pickByName(matches, statusName);
 
@@ -656,7 +663,7 @@ export async function executeTool(
         refreshPortraitInBackground(campaignId);
       return {
         kind: "apply_status_effect",
-        name: statusName,
+        name: existing?.name ?? statusName,
         effect_kind: effectKind,
         description,
         duration_minutes: duration,
@@ -839,7 +846,7 @@ export async function executeTool(
         .from("dm_quests")
         .select("id, name")
         .eq("campaign_id", campaignId)
-        .ilike("name", likeExact(qName))
+        .ilike("name", likeName(qName))
         .throwOnError();
       const existing = pickByName(matches, qName);
       if (existing) {
@@ -849,7 +856,7 @@ export async function executeTool(
           .update({ description, status: "active", updated_at: new Date().toISOString() })
           .eq("id", existing.id)
           .throwOnError();
-        return { kind: "record_quest", name: qName, description, isNew: false };
+        return { kind: "record_quest", name: existing.name, description, isNew: false };
       }
       await admin
         .from("dm_quests")

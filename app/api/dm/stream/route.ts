@@ -15,6 +15,7 @@ type SceneEvent = Extract<ToolEvent, { kind: "set_scene" }>;
 import { db, type DmCharacter } from "@/lib/db";
 import { loadDmContext, summarizeCampaignIfNeeded } from "@/lib/summarize";
 import { loadWorld } from "@/lib/world";
+import { nameKey } from "@/lib/name-key";
 import { getUserId } from "@/lib/user";
 import { checkVisitorRate, rateLimitResponse } from "@/lib/ratelimit";
 import { sceneFromNarration } from "@/lib/scene-from-narration";
@@ -311,7 +312,7 @@ export async function POST(req: Request) {
         const changes = toolUseBlocks.filter((b) => b.name !== "set_scene");
         for (const { input } of changes) {
           const { name } = (input ?? {}) as { name?: unknown };
-          if (name) touched.add(String(name).trim().toLowerCase());
+          if (name) touched.add(nameKey(String(name)));
         }
         if (changes.length && !(await note())) return;
         const toolResultContent: Anthropic.ToolResultBlockParam[] = [];
