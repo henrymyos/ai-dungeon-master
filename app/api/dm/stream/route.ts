@@ -66,36 +66,35 @@ export async function POST(req: Request) {
   const { campaignId, action } = parsed.data;
   const admin = db();
 
-  // Ownership check.
-  const { data: campaign, error: ownErr } = await admin
-    .from("dm_campaigns")
-    .select("id, title, scenario, summary, summary_through_message_id")
-    .eq("id", campaignId)
-    .eq("user_id", userId)
-    .single();
+  // Independent reads, so one round trip before the turn is saved: the ownership check, the
+  // character sheet for the DM, and prior user turns for the title heuristic.
+  const [{ data: campaign, error: ownErr }, { data: charRow, error: charErr }, { count: priorUserCount, error: countErr }] =
+    await Promise.all([
+      admin
+        .from("dm_campaigns")
+        .select("id, title, scenario, summary, summary_through_message_id")
+        .eq("id", campaignId)
+        .eq("user_id", userId)
+        .single(),
+      admin
+        .from("dm_characters")
+        .select(
+          "id, campaign_id, name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash, created_at, updated_at",
+        )
+        .eq("campaign_id", campaignId)
+        .single(),
+      admin
+        .from("dm_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("campaign_id", campaignId)
+        .eq("role", "user"),
+    ]);
   if (ownErr || !campaign) {
     return new Response(JSON.stringify({ error: "Campaign not found." }), {
       status: 404,
       headers: { "Content-Type": "application/json" },
     });
   }
-
-  // Character sheet for system context, and prior user turns for the title
-  // heuristic: independent reads, so one round trip instead of two.
-  const [{ data: charRow, error: charErr }, { count: priorUserCount, error: countErr }] = await Promise.all([
-    admin
-      .from("dm_characters")
-      .select(
-        "id, campaign_id, name, class, hp, max_hp, attributes, inventory, skills, backstory, portrait_url, portrait_hash, created_at, updated_at",
-      )
-      .eq("campaign_id", campaignId)
-      .single(),
-    admin
-      .from("dm_messages")
-      .select("id", { count: "exact", head: true })
-      .eq("campaign_id", campaignId)
-      .eq("role", "user"),
-  ]);
   // Without them the DM would play a hero with no HP or items, and a failed count
   // would rename the adventure after this turn.
   // (PGRST116: there is no sheet, which isn't a failed read.)
@@ -105,6 +104,11 @@ export async function POST(req: Request) {
     return storyUnread();
   }
   const character = (charRow ?? null) as DmCharacter | null;
+
+  // World state, once per turn: it takes two round trips and doesn't depend on the turn's own
+  // row, so it starts here. Tools that mutate it (record_npc, advance_time, etc.) feed their
+  // effects back to Claude via tool_results, which is sufficient mid-turn coherence.
+  const worldRead = loadWorld(campaignId).catch(unread);
 
   // Persist the player turn immediately.
   // Stop before calling Claude if the turn can't be saved: otherwise the
@@ -124,13 +128,8 @@ export async function POST(req: Request) {
   // Auto-title on first action, unless the player already gave it a name.
   const nextTitle =
     (priorUserCount ?? 0) === 0 && campaign.title === UNTITLED ? autoTitle(action) || null : null;
-  // Three independent steps, run together to save round trips before the
-  // first token:
-  // - bump updated_at (and the auto-title);
-  // - read the recap and the turns after it;
-  // - load world state once per turn. Tools that mutate world state
-  //   (record_npc, advance_time, etc.) feed their effects back to Claude via
-  //   tool_results, which is sufficient mid-turn coherence.
+  // Run together to save round trips before the first token: bump updated_at (and the
+  // auto-title), and read the recap and the turns after it.
   const [, context, world] = await Promise.all([
     admin
       .from("dm_campaigns")
@@ -143,7 +142,7 @@ export async function POST(req: Request) {
       summary: campaign.summary,
       cursor: campaign.summary_through_message_id,
     }).catch(unread),
-    loadWorld(campaignId).catch(unread),
+    worldRead,
   ]);
   if (!context || !world) {
     // The chat hands the text back on an error, so the saved turn has to go too.
