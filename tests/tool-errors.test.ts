@@ -156,6 +156,10 @@ test("pickEnemy prefers the exact name, then a substring, and skips the fallen",
   assert.equal(pickEnemy(foes, "the Goblin Archer")?.name, "Goblin Archer");
   assert.equal(pickEnemy(foes, "Wolf"), undefined);
   assert.equal(pickEnemy(null, "Wolf"), undefined);
+  // The last blow named a goblin already down: nobody else takes it.
+  const band = [{ name: "Goblin 1", is_active: false }, { name: "Goblin 10", is_active: true }];
+  assert.equal(pickEnemy(band, "Goblin 1"), undefined);
+  assert.equal(pickEnemy(band, "goblin")?.name, "Goblin 10");
 });
 
 test("a failed history read is an error, not an empty story", async (t) => {

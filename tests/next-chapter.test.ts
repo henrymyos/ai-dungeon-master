@@ -26,7 +26,7 @@ const reply = (block: object, delta: object, stop_reason: string) =>
   ]);
 
 /** One turn that starts on `beat`; the DM ends that beat, unless it is already past the last. */
-async function play(t: TestContext, beat: number) {
+async function play(t: TestContext, beat: number, arc: typeof oldArc | null = oldArc, turnsBefore = 1) {
   let later: (() => Promise<unknown>) | undefined;
   t.mock.method(createRequire(import.meta.url)("next/server"), "after", (f: () => Promise<unknown>) => { later = f; });
   let current = beat;
@@ -51,7 +51,8 @@ async function play(t: TestContext, beat: number) {
       return new Response(null, { status: 204 });
     }
     const one = new Headers(init?.headers).get("accept")?.includes("pgrst.object");
-    if (url.includes("dm_campaigns")) return Response.json({ id: 1, title: "Keep", scenario: "A keep", story_arc: oldArc, current_beat: current });
+    if (init?.method === "HEAD") return new Response(null, { headers: { "content-range": `*/${turnsBefore}` } });
+    if (url.includes("dm_campaigns")) return Response.json({ id: 1, title: "Keep", scenario: "A keep", story_arc: arc, current_beat: current });
     if (url.includes("dm_messages") && url.includes("limit=10")) return Response.json([{ role: "assistant", content: "The gate closes." }, { role: "user", content: "Go in" }]);
     if (url.includes("dm_messages") && init?.method === "PATCH") return Response.json(one ? { id: 1 } : [{ id: 1 }]);
     return Response.json(one ? (url.includes("dm_messages") ? { id: 1 } : null) : []);
@@ -82,4 +83,15 @@ test("a story already past its last beat gets them too; one still running doesn'
   t.mock.restoreAll();
   const running = await play(t, 0);
   assert.deepEqual([running.asked.length, running.arcs.length], [0, 0]);
+});
+
+test("a story whose first arc couldn't be written gets one after a later turn", async (t) => {
+  const { asked, arcs } = await play(t, 0, null);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(arcs[0].story_arc, newArc);
+  // Not over an arc that landed meanwhile.
+  assert.equal(new URL(arcs[0].url).searchParams.get("story_arc->acts->0"), "is.null");
+  t.mock.restoreAll();
+  // On the first turn the one asked for at the start may still be on its way.
+  assert.equal((await play(t, 0, null, 0)).asked.length, 0);
 });

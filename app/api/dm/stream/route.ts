@@ -150,7 +150,9 @@ export async function POST(req: Request) {
     return storyUnread();
   }
   const { recap, recent } = context;
-  let arcDone = !!world.arc && world.current_beat >= beatsOf(world.arc).length;
+  // Out of plot, or never had one: writing the first arc can fail. Not on the first turn, when
+  // it may still be on its way.
+  let needsActs = world.arc ? world.current_beat >= beatsOf(world.arc).length : (priorUserCount ?? 0) > 0;
 
   const { body, finished } = sseStream(async (send, gone) => {
     const totals = {
@@ -326,7 +328,7 @@ export async function POST(req: Request) {
             if (event.kind === "set_scene") drawScene(event);
             else {
               changed = true;
-              if (event.kind === "advance_arc") arcDone = event.new_beat >= event.total_beats;
+              if (event.kind === "advance_arc") needsActs = event.new_beat >= event.total_beats;
               send({ type: "tool", event });
             }
             toolResultContent.push({
@@ -470,7 +472,7 @@ export async function POST(req: Request) {
       Promise.all([
         summarizeCampaignIfNeeded(campaignId).catch((e) => console.warn("recap failed", e)),
         // Failed, it is asked for again after the next turn.
-        arcDone && writeNextChapter(campaignId).catch((e) => console.warn("next chapter failed", e)),
+        needsActs && writeNextChapter(campaignId).catch((e) => console.warn("next chapter failed", e)),
       ]),
     ),
   );

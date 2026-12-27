@@ -48,7 +48,8 @@ export async function generateStoryArc(
 export const beatsOf = (arc: StoryArc) => arc.acts.flatMap((a) => a.beats);
 
 /** Once every beat is played, writes the next acts behind them, so a long adventure doesn't run
- *  out of plot. Added to the same arc: Undo and Branch only know the beat's number. */
+ *  out of plot; a story whose first arc failed gets one here too. Added to the same arc: Undo
+ *  and Branch only know the beat's number. */
 export async function writeNextChapter(campaignId: string): Promise<void> {
   const admin = db();
   const { data: c } = await admin
@@ -58,7 +59,8 @@ export async function writeNextChapter(campaignId: string): Promise<void> {
     .single()
     .throwOnError();
   const arc = c.story_arc as StoryArc | null;
-  if (!arc || c.current_beat < beatsOf(arc).length) return;
+  const acts = arc?.acts ?? [];
+  if (arc && c.current_beat < beatsOf(arc).length) return;
   const { data: latest } = await admin
     .from("dm_messages")
     .select("role, content")
@@ -71,10 +73,10 @@ export async function writeNextChapter(campaignId: string): Promise<void> {
   if (!next) return;
   await admin
     .from("dm_campaigns")
-    .update({ story_arc: { acts: [...arc.acts, ...next.acts] } })
+    .update({ story_arc: { acts: [...acts, ...next.acts] } })
     .eq("id", campaignId)
     .eq("current_beat", c.current_beat) // not if the last turn was undone meanwhile
-    .is(`story_arc->acts->${arc.acts.length}`, null) // nor if an overlapping turn already added a chapter
+    .is(`story_arc->acts->${acts.length}`, null) // nor if an overlapping turn already added a chapter
     .throwOnError();
 }
 
