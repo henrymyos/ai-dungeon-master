@@ -57,6 +57,9 @@ export async function restoreTurn(campaignId: string, since: string, before: Bef
     added("dm_lore", "created_at"),
     added("dm_quests", "created_at"),
     added("dm_encounters", "started_at"), // its enemies go with it
+    // Reinforcements in a fight that was already on.
+    before.encounter &&
+      admin.from("dm_enemies").delete().eq("encounter_id", before.encounter.id).gte("created_at", since).throwOnError(),
     old("dm_npcs", before.npcs),
     old("dm_locations", before.locations),
     old("dm_quests", before.quests),

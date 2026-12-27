@@ -32,7 +32,7 @@ Story:
 - advance_arc — the campaign has a hidden 3-act plan. When the player reaches the goal of the CURRENT beat, advance to the next one. You see the next beat's goal in the world state. Don't railroad — let the player approach it naturally; this tool just tells the system to move on.
 
 Combat encounters:
-- start_encounter — only when real combat begins (not every tense moment). Lists the enemies and their HP. Set the mood to "combat" via set_scene at the same time.
+- start_encounter — only when real combat begins (not every tense moment). Lists the enemies and their HP. Set the mood to "combat" via set_scene at the same time. When more foes arrive mid-fight, call it with joins_current true and only the newcomers: without it the current fight is closed and its enemies are gone.
 - damage_enemy — when a player attack lands. Reference the enemy by name.
 - defeat_enemy — when an enemy is killed, knocked out, or flees.
 - end_encounter — when combat is resolved. Provide an outcome string (e.g. "victory", "fled", "negotiated").
@@ -310,6 +310,10 @@ export const DM_TOOLS: Anthropic.Tool[] = [
       properties: {
         name: { type: "string", description: "Short label, e.g. 'Goblin ambush'." },
         description: { type: "string" },
+        joins_current: {
+          type: "boolean",
+          description: "True when these enemies join the active encounter as reinforcements. List only the newcomers.",
+        },
         enemies: {
           type: "array",
           description: "Each enemy: { name, hp, description? }.",
