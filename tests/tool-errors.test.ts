@@ -132,6 +132,10 @@ test("taking on a quest that was closed makes it active again", async (t) => {
   const event = await executeTool("update_quest_status", { name: "Find the Lost Sword", status: "failed", notes: " It sank. " }, "11111111-1111-4111-8111-111111111111");
   assert.deepEqual(event, { kind: "update_quest_status", name: "Find the Lost Sword", status: "failed", notes: "It sank." });
   assert.equal(JSON.parse(sent[1]).notes, "It sank.");
+  // Reopened by status, the old ending goes too: closed without notes, it would be shown as the new one.
+  const reopened = await executeTool("update_quest_status", { name: "Find the Lost Sword", status: "active", notes: "It washed ashore." }, "11111111-1111-4111-8111-111111111111");
+  assert.equal(JSON.parse(sent[2]).notes, null);
+  assert.deepEqual(reopened, { kind: "update_quest_status", name: "Find the Lost Sword", status: "active" });
 });
 
 test("a failed write is an error, not a reported success", async (t) => {

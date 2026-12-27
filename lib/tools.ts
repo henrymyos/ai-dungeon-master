@@ -873,7 +873,8 @@ export async function executeTool(
       const status: QuestStatus = valid.includes(statusRaw as QuestStatus)
         ? (statusRaw as QuestStatus)
         : "active";
-      const notes = typeof args.notes === "string" ? args.notes.trim() : "";
+      // Notes say how it ended, so an open quest has none.
+      const notes = status !== "active" && typeof args.notes === "string" ? args.notes.trim() : "";
       const admin = db();
       const { data: matches } = await admin
         .from("dm_quests")
@@ -905,7 +906,7 @@ export async function executeTool(
         .from("dm_quests")
         .update({
           status,
-          notes: notes || undefined,
+          notes: status === "active" ? null : notes || undefined,
           updated_at: new Date().toISOString(),
         })
         .eq("id", existing.id)

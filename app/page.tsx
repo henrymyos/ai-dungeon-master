@@ -422,7 +422,7 @@ function PageInner() {
         if (evt.kind === "update_quest_status") {
           const next = prev.quests.map((q) =>
             q.name.toLowerCase() === evt.name.toLowerCase()
-              ? { ...q, status: evt.status, notes: evt.notes ?? q.notes, updated_at: new Date().toISOString() }
+              ? { ...q, status: evt.status, notes: evt.status === "active" ? null : (evt.notes ?? q.notes), updated_at: new Date().toISOString() }
               : q,
           );
           return { ...prev, quests: next };
