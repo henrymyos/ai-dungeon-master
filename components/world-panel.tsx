@@ -53,6 +53,9 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
             <p className="text-xs text-[var(--muted)] break-words">
               {q.description}
             </p>
+            {q.status !== "active" && q.notes?.trim() && (
+              <p className="text-xs text-zinc-300 break-words">{q.notes.trim()}</p>
+            )}
           </li>
         )}
       />
