@@ -1552,8 +1552,9 @@ function ToolEffectCard({ event }: { event: ToolEvent }) {
     title = event.beat_title
       ? `Story beat ${event.new_beat + 1}/${event.total_beats} — ${event.beat_title}`
       : "The end of this story";
-    if (event.tougher) detail = `Act finished: max HP is now ${event.tougher.max_hp}`;
-    else if (!event.beat_title) detail = "Play on: a new one grows from here.";
+    // The last beat of the story also ends an act, so both can be true.
+    if (event.tougher) detail = `Act finished: max HP is now ${event.tougher.max_hp}. `;
+    if (!event.beat_title) detail += "Play on: a new one grows from here.";
   }
 
   const ring =

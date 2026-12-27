@@ -182,6 +182,28 @@ test("the last beat of an act raises max HP once; other beats and a finished sto
   }
 });
 
+test("a beat that couldn't be saved gives the act's HP back, so asking again doesn't pay twice", async (t) => {
+  const beats = [{ title: "Only", goal: "" }];
+  const hero = { hp: 3, max_hp: 20 };
+  let down = true;
+  t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    const campaigns = String(url).includes("/dm_campaigns");
+    if (init?.method !== "PATCH") return Response.json(campaigns ? { current_beat: 0, story_arc: { acts: [{ name: "I", beats }] } } : hero);
+    if (campaigns && down) return failed();
+    if (!campaigns) {
+      const { hp, max_hp } = JSON.parse(String(init.body));
+      Object.assign(hero, { hp, max_hp });
+    }
+    return new Response(null, { status: 204 });
+  });
+  const advance = () => executeTool("advance_arc", {}, "11111111-1111-4111-8111-111111111111");
+  await assert.rejects(advance, /nope/);
+  assert.deepEqual(hero, { hp: 3, max_hp: 20 });
+  down = false;
+  await advance();
+  assert.deepEqual(hero, { hp: 8, max_hp: 25 });
+});
+
 test("enemies that share a name are told apart, so hits don't scatter between them", () => {
   const names = (list: string[]) => numberTwins(list.map((name) => ({ name }))).map((e) => e.name);
   assert.deepEqual(names(["Goblin", "Wolf", "goblin"]), ["Goblin 1", "Wolf", "goblin 2"]);
