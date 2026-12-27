@@ -402,6 +402,7 @@ function PageInner() {
               ...next[existing],
               description: evt.description,
               status: "active", // a closed quest named again is back on
+              notes: null,
               updated_at: now,
             };
           } else {
@@ -421,7 +422,7 @@ function PageInner() {
         if (evt.kind === "update_quest_status") {
           const next = prev.quests.map((q) =>
             q.name.toLowerCase() === evt.name.toLowerCase()
-              ? { ...q, status: evt.status, updated_at: new Date().toISOString() }
+              ? { ...q, status: evt.status, notes: evt.notes ?? q.notes, updated_at: new Date().toISOString() }
               : q,
           );
           return { ...prev, quests: next };

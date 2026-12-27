@@ -237,7 +237,7 @@ export const DM_TOOLS: Anthropic.Tool[] = [
         },
         notes: {
           type: "string",
-          description: "One sentence on how it ended, for later: who won, who paid, what was promised.",
+          description: "One sentence on how it ended, for later: who won, who paid, what was promised. The player can read it, so no secrets.",
         },
         skill: {
           type: "string",

@@ -105,6 +105,8 @@ export type ToolEvent =
       kind: "update_quest_status";
       name: string;
       status: QuestStatus;
+      /** How it ended. */
+      notes?: string;
       /** The skill a finished quest raised, at its new level. */
       skill?: Skill;
     }
@@ -853,7 +855,7 @@ export async function executeTool(
         await admin
           .from("dm_quests")
           // Naming a closed quest means it's back on.
-          .update({ description, status: "active", updated_at: new Date().toISOString() })
+          .update({ description, status: "active", notes: null, updated_at: new Date().toISOString() })
           .eq("id", existing.id)
           .throwOnError();
         return { kind: "record_quest", name: existing.name, description, isNew: false };
@@ -871,7 +873,7 @@ export async function executeTool(
       const status: QuestStatus = valid.includes(statusRaw as QuestStatus)
         ? (statusRaw as QuestStatus)
         : "active";
-      const notes = typeof args.notes === "string" ? args.notes : null;
+      const notes = typeof args.notes === "string" ? args.notes.trim() : "";
       const admin = db();
       const { data: matches } = await admin
         .from("dm_quests")
@@ -903,12 +905,12 @@ export async function executeTool(
         .from("dm_quests")
         .update({
           status,
-          notes: notes ?? undefined,
+          notes: notes || undefined,
           updated_at: new Date().toISOString(),
         })
         .eq("id", existing.id)
         .throwOnError();
-      return { kind: "update_quest_status", name: existing.name, status, ...(trained && { skill: trained.skill }) };
+      return { kind: "update_quest_status", name: existing.name, status, ...(notes && { notes }), ...(trained && { skill: trained.skill }) };
     }
     case "advance_arc": {
       const note = typeof args.note === "string" ? args.note : null;
