@@ -53,8 +53,9 @@ export const isStored = (url: string | null): boolean => !!url && !url.startsWit
 function looksWearableOrCarried(i: InventoryItem): boolean {
   const t = i.item.toLowerCase();
   if (t.length > 32) return false;
-  // Whole words, or "longbow" and "spellbook": a "Bowl of stew" and "Spring water" were drawn as gear.
-  return /\b(\w*(sword|dagger|knife|knive|axe|bow|staff|wand|shield|armou?r|cloak|robe|helmet|book|lantern|torch)|armou?red|hood|hat|hatchet|amulet|(ear)?ring|pendant|lockpick|arrow|quiver|coin|pouch|satchel|backpack|gem|orb)(e?s)?\b/.test(
+  // Clear words match anywhere, so compounds count ("Swordbelt", "Gemstone", "Ringmail"). The short
+  // ones that hide in other words ("Bowl of stew", "Spring water", "Bone marrow") need a word edge.
+  return /sword|dagger|knife|knive|staff|shield|armou?r|cloak|helmet|book|lantern|torch|amulet|pendant|lockpick|quiver|pouch|satchel|backpack|(axe|bow|wand|robe|\bhat|\bhatchet)s?\b|\b(hood|(ear|key)?ring|arrow|coin|gem|orb)/.test(
     t,
   );
 }
