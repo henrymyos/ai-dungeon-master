@@ -268,6 +268,7 @@ function PageInner() {
       if (!prev) return prev;
       if (evt.kind === "update_hp")
         return { ...prev, hp: evt.hp, max_hp: evt.max_hp };
+      if (evt.kind === "advance_arc" && evt.tougher) return { ...prev, ...evt.tougher };
       if (evt.kind === "add_item") {
         const inv = [...prev.inventory];
         const idx = inv.findIndex(

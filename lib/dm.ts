@@ -29,7 +29,7 @@ Status effects (conditions, buffs, debuffs, lasting injuries):
 Story:
 - record_quest — when the player commits to a goal worth tracking (a deal struck, a stolen object to recover, a place to reach). Don't track every minor errand. Persists across turns; reference by name later.
 - update_quest_status — mark a quest completed / failed / abandoned when the narrative resolves it. On completed, pass the skill the quest tested most: it goes up a level, and you can let the player feel it.
-- advance_arc — the campaign has a hidden 3-act plan. When the player reaches the goal of the CURRENT beat, advance to the next one. You see the next beat's goal in the world state. Don't railroad — let the player approach it naturally; this tool just tells the system to move on.
+- advance_arc — the campaign has a hidden 3-act plan. When the player reaches the goal of the CURRENT beat, advance to the next one. You see the next beat's goal in the world state. Don't railroad — let the player approach it naturally; this tool just tells the system to move on. The last beat of an act also makes the player tougher ("tougher" in the result: their new HP), which you can let them feel.
 
 Combat encounters:
 - start_encounter — only when real combat begins (not every tense moment). Lists the enemies and their HP. Set the mood to "combat" via set_scene at the same time. When more foes arrive mid-fight, call it with joins_current true and only the newcomers: without it the current fight is closed and its enemies are gone.
@@ -237,7 +237,7 @@ export const DM_TOOLS: Anthropic.Tool[] = [
         },
         notes: {
           type: "string",
-          description: "Optional: what happened.",
+          description: "One sentence on how it ended, for later: who won, who paid, what was promised.",
         },
         skill: {
           type: "string",

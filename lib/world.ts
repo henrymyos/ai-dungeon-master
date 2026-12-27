@@ -242,7 +242,7 @@ export function worldStateForPrompt(world: DmWorld, action = ""): string {
   if (closed.length > 0) {
     lines.push("");
     lines.push("Closed quests (over; don't offer them again, though people may remember them):");
-    for (const q of closed) lines.push(`- ${q.name} (${q.status})`);
+    for (const q of closed) lines.push(`- ${q.name} (${q.status})${q.notes?.trim() ? `: ${q.notes.trim()}` : ""}`);
   }
 
   if (world.statuses.length > 0) {

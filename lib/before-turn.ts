@@ -12,6 +12,7 @@ export function beforeTurn(character: DmCharacter | null, world: DmWorld, touche
     character: character && {
       class: character.class,
       hp: character.hp,
+      max_hp: character.max_hp,
       inventory: character.inventory,
       skills: character.skills,
     },
@@ -47,7 +48,12 @@ export async function restoreTurn(campaignId: string, since: string, before: Bef
     before.character &&
       admin
         .from("dm_characters")
-        .update({ hp: before.character.hp, inventory: before.character.inventory, skills: before.character.skills })
+        .update({
+          hp: before.character.hp,
+          max_hp: before.character.max_hp,
+          inventory: before.character.inventory,
+          skills: before.character.skills,
+        })
         .eq("campaign_id", campaignId)
         .eq("class", before.character.class)
         .throwOnError(),
