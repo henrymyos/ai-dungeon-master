@@ -117,7 +117,7 @@ export async function POST(req: Request) {
   after(
     generateStoryArc(scenario ? `${scenario}\n\nOpening:\n${opening}` : opening)
       .then((arc) =>
-        arc ? admin.from("dm_campaigns").update({ story_arc: arc }).eq("id", campaign.id) : null,
+        arc ? admin.from("dm_campaigns").update({ story_arc: arc }).eq("id", campaign.id).is("story_arc", null) : null,
       )
       .catch((e) => console.warn("story arc failed", e)),
   );
