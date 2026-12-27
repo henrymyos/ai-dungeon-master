@@ -18,6 +18,12 @@ test("the portrait prompt only changes when something visible does", () => {
   assert.notEqual(buildPrompt({ ...hero("Iron sword"), name: "Rook" }, []), before);
 });
 
+test("only gear is drawn: food isn't a bow or a ring", () => {
+  const plain = buildPrompt(hero(), []);
+  for (const item of ["Bowl of stew", "Spring water", "Ball of string", "Memory of childhood"]) assert.equal(buildPrompt(hero(item), []), plain, item);
+  for (const item of ["Longbow", "Old spellbook", "Silver ring", "Throwing knives", "Torches", "Gold coins", "Battleaxe", "Hatchet"]) assert.match(buildPrompt(hero(item), []), new RegExp(item), item);
+});
+
 test("a portrait the server couldn't store is tried again, a stored one is not", () => {
   assert.equal(isStored(null), false);
   assert.equal(isStored(pictureUrl("Mara", 1, 1, "a")), false);
