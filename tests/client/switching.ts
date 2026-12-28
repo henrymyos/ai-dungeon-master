@@ -9,6 +9,19 @@ for (const key of ["window", "document", "sessionStorage", "localStorage", "matc
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// What is being read aloud right now.
+let voice = "";
+Object.defineProperty(page, "speechSynthesis", {
+  value: {
+    speaking: false, pending: false, paused: false,
+    getVoices: () => [{ name: "Samantha", lang: "en-US" }],
+    addEventListener() {}, resume() {},
+    cancel: () => void (voice = ""),
+    speak: (u: { text: string }) => void (voice = u.text),
+  },
+});
+Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(public text: string) {} } });
+
 const sent: string[] = [];
 let answerRewind = () => {};
 let reply = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
@@ -133,6 +146,31 @@ async function main() {
   await pause();
   assert.deepEqual(used, [usage, undefined], "a retry took a turn away too: count again");
   await ending.close();
+
+  // A reply read aloud stops when it's undone, left behind or answered.
+  reply = 'data: {"type":"token","text":"The wolf howls."}\n\ndata: {"type":"done","id":9}\n\n';
+  localStorage.setItem("dm_tts_enabled", "1");
+  for (const [name, step] of Object.entries({
+    undo: () => press("Undo last turn"),
+    retry: () => press("Retry"),
+    leave: (show: (next: object) => Promise<void>) => show(chat("b")),
+    answer: async () => {
+      await type("What do you do?", "I run");
+      reply = 'data: {"type":"error","message":"No."}\n\n';
+      await press("Send");
+    },
+  })) {
+    sessionStorage.clear();
+    saveDraft("a", "I listen");
+    const app = await open(DmChat as never, chat("a"));
+    await press("Send");
+    await pause();
+    assert.equal(voice, "The wolf howls.", name);
+    await step(app.show);
+    assert.equal(voice, "", `${name}: the voice stops`);
+    await app.close();
+  }
+  localStorage.setItem("dm_tts_enabled", "0");
 
   // The landing form's adventure can still be on its way when the sidebar's form takes over.
   saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
