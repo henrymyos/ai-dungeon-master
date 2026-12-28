@@ -84,10 +84,11 @@ function toLog(rows: DmMessageRow[]): Message[] {
   });
 }
 
-// Sync the ambient bed to whatever the last scene was.
+// Sync the ambient bed to whatever the last scene was; calm before the first one,
+// or the sound of the adventure left before it goes on.
 function syncMood(rows: DmMessageRow[]) {
   const last = rows.findLast((r) => r.scene && r.role === "assistant");
-  if (last?.scene && ambient.isEnabled()) ambient.setMood(last.scene.mood);
+  if (ambient.isEnabled()) ambient.setMood(last?.scene?.mood ?? "calm");
 }
 
 export function DmChat({
@@ -200,7 +201,7 @@ export function DmChat({
   // Load this campaign's history whenever the active id changes.
   useEffect(() => {
     let cancelled = false;
-    if (!campaignId) return;
+    if (!campaignId) return ambient.stop();
     (async () => {
       setLoading(true);
       try {
