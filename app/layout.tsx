@@ -11,6 +11,8 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only small labels in a story use mono, so the first page doesn't wait on it.
+  preload: false,
 });
 
 const TITLE = "AI Dungeon Master";
