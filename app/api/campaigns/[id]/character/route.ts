@@ -87,18 +87,21 @@ export async function PATCH(
   const update: Partial<DmCharacter> & { updated_at: string } = {
     updated_at: new Date().toISOString(),
   };
-  if (parsed.data.name) update.name = parsed.data.name;
-  if (parsed.data.class) {
+  if (parsed.data.class || parsed.data.name) {
     const { data: current, error: readErr } = await db()
       .from("dm_characters")
-      .select("class")
+      .select("name, class")
       .eq("campaign_id", id)
       .single();
     if (readErr) {
       console.error("Couldn't read the character.", readErr.message);
       return NextResponse.json({ error: "Couldn't save the character." }, { status: 500 });
     }
-    Object.assign(update, kitForClassChange(current.class, parsed.data.class));
+    if (parsed.data.name && parsed.data.name !== current.name) update.name = parsed.data.name;
+    if (parsed.data.class) Object.assign(update, kitForClassChange(current.class, parsed.data.class));
+    // The old picture shows someone else now. Without one the sheet waits for the new drawing;
+    // with it, the page kept the old face until a later turn.
+    if (update.name || update.class) update.portrait_url = null;
   }
   if (parsed.data.backstory !== undefined) {
     update.backstory = parsed.data.backstory.trim() || null;
@@ -115,9 +118,8 @@ export async function PATCH(
     return NextResponse.json({ error: "Couldn't save the character." }, { status: 500 });
   }
 
-  // Class or name changes invalidate the portrait — regenerate in the
-  // background so the response is snappy.
-  if (parsed.data.class || parsed.data.name) refreshPortraitInBackground(id);
+  // Drawn in the background so the response is snappy.
+  if (update.portrait_url === null) refreshPortraitInBackground(id);
 
   return NextResponse.json({ character: data as DmCharacter });
 }

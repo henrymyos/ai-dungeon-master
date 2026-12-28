@@ -116,14 +116,13 @@ function PageInner() {
     if (!loading) writeReturning(campaigns.length > 0);
   }, [loading, campaigns.length]);
 
-  // Clear the sheet when no campaign is active (adjusting state during render, per React docs).
+  // Clear the sheet when the adventure changes (adjusting state during render, per React docs): until
+  // the new one loads, or if it can't, the last hero's HP and gear would pass for this one's.
   const [prevActiveId, setPrevActiveId] = useState(activeId);
   if (activeId !== prevActiveId) {
     setPrevActiveId(activeId);
-    if (!activeId) {
-      setCharacter(null);
-      setWorld(null);
-    }
+    setCharacter(null);
+    setWorld(null);
   }
 
   const shownRef = useRef(activeId);
@@ -133,12 +132,13 @@ function PageInner() {
     writeLast(activeId);
     // A slow reply for the adventure just left must not replace this one's sheet.
     let cancelled = false;
+    // A dropped connection leaves the sheet out; the next turn loads it.
     loadCharacter(activeId).then((c) => {
       if (!cancelled) setCharacter(c);
-    });
+    }, () => undefined);
     loadWorld(activeId).then((w) => {
       if (!cancelled) setWorld(w);
-    });
+    }, () => undefined);
     return () => {
       cancelled = true;
     };
@@ -161,7 +161,7 @@ function PageInner() {
       attempts += 1;
       loadCharacter(activeId).then((c) => {
         if (c && !cancelled) setCharacter(c);
-      });
+      }, () => undefined);
     }, 3000);
     return () => {
       cancelled = true;
