@@ -223,6 +223,7 @@ export function DmChat({
       // Leaving mid-reply: stop listening, or this adventure's events land in the
       // next one. The server still finishes and saves the turn.
       abortRef.current?.abort();
+      cancelSpeech(); // Nor should the voice read this story over the next one.
       const undone = undoneRef.current;
       undoneRef.current = null;
       if (undone) savingRef.current = undone.now();
@@ -258,6 +259,7 @@ export function DmChat({
     if (!action || busy || pendingRef.current || !campaignId) return;
 
     sfx.wake();
+    cancelSpeech(); // The last reply has been answered.
     if (undoneRef.current && !(await settleUndo())) return;
 
     const userId = `u-${Date.now()}`;
@@ -547,6 +549,7 @@ export function DmChat({
     const visit = visitRef.current;
     pendingRef.current = true;
     abortRef.current?.abort(); // The undone reply's picture.
+    cancelSpeech();
     setMessages(before.slice(0, last));
     try {
       const undone = await rewindOnServer(campaignId, item.content);
@@ -573,6 +576,7 @@ export function DmChat({
     const item = before[last];
     if (item?.kind !== "msg") return;
     abortRef.current?.abort(); // The undone reply's picture.
+    cancelSpeech();
     setMessages(before.slice(0, last));
     const undone = later(async () => {
       hide();
@@ -832,6 +836,7 @@ export function DmChat({
               rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              maxLength={2000}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -992,6 +997,7 @@ function ActionEditor({
   return (
     <div className="space-y-2">
       <textarea aria-label="Edit your action"
+        maxLength={2000} // The server's limit. Refused after the old turn is gone, the edit would lose it.
         autoFocus
         onFocus={(e) => {
           e.target.setSelectionRange(action.length, action.length); // The end, ready to add to.
