@@ -378,6 +378,11 @@ export const DM_TOOLS: Anthropic.Tool[] = [
       type: "object",
       properties: {
         name: { type: "string" },
+        known_as: {
+          type: "string",
+          description:
+            "The name they are already recorded under, when the player has just learned a fuller or truer one: \"the hooded stranger\" turns out to be Captain Voss.",
+        },
         description: {
           type: "string",
           description: "1–2 sentence appearance + role + manner.",

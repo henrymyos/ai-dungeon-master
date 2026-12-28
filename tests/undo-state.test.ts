@@ -51,7 +51,7 @@ test("a turn notes how things were, and undoing it puts them back", async (t) =>
     if (url.pathname.includes("/v1/messages")) {
       round++;
       if (round === 1) return reply(use("t1", "update_hp", { delta: -6, reason: "bite" }), "tool_use");
-      if (round === 2) return reply(use("t2", "record_npc", { name: "The Mira", description: "Hurt", attitude: "hostile" }), "tool_use");
+      if (round === 2) return reply(use("t2", "record_npc", { name: "Mira Thornwood", known_as: "The Mira", description: "Hurt", attitude: "hostile" }), "tool_use");
       return reply([
         { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
         { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "It bites." } },

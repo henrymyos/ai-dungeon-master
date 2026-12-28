@@ -317,8 +317,8 @@ export async function POST(req: Request) {
         );
         const changes = toolUseBlocks.filter((b) => b.name !== "set_scene");
         for (const { input } of changes) {
-          const { name } = (input ?? {}) as { name?: unknown };
-          if (name) touched.add(nameKey(String(name)));
+          const { name, known_as } = (input ?? {}) as { name?: unknown; known_as?: unknown };
+          for (const n of [name, known_as]) if (n) touched.add(nameKey(String(n)));
         }
         if (changes.length && !(await note())) return;
         const toolResultContent: Anthropic.ToolResultBlockParam[] = [];

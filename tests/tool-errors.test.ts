@@ -326,3 +326,33 @@ test("a place named again with \"the\" updates its row instead of adding a secon
 test("the pack holds one pile of a thing the DM names with an article", () => {
   assert.equal(findItem([{ item: "Iron key", quantity: 1 }], "the iron key")?.item, "Iron key");
 });
+
+test("someone whose real name comes out keeps their row and gets the new name", async (t) => {
+  const record = async (known: string[], input: object) => {
+    const writes: { method: string; url: string; body: Record<string, unknown> }[] = [];
+    t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+      const query = new URL(String(url)).searchParams;
+      if (init?.method && init.method !== "GET") {
+        writes.push({ method: init.method, url: String(url), body: JSON.parse(String(init.body)) });
+        return Response.json(null);
+      }
+      const asked = query.get("name")!.replace(/^ilike\.%/, "");
+      return Response.json(known.filter((name) => name.toLowerCase().endsWith(asked)).map((name) => ({ id: name, name, relationship: 10 })));
+    });
+    const event = await executeTool("record_npc", { description: "Tall.", attitude: "allied", ...input }, "11111111-1111-4111-8111-111111111111");
+    return { event: event as { name: string; was?: string; isNew: boolean; relationship: number }, write: writes[0] };
+  };
+
+  const told = await record(["The hooded stranger"], { name: "Captain Voss", known_as: "hooded stranger" });
+  assert.deepEqual([told.event.name, told.event.was, told.event.isNew, told.event.relationship], ["Captain Voss", "The hooded stranger", false, 10]);
+  assert.equal(told.write.method, "PATCH");
+  assert.equal(told.write.body.name, "Captain Voss");
+
+  // Already on record under the new name: that row is the one, and nobody is renamed.
+  const both = await record(["Mira", "Captain Voss"], { name: "captain voss", known_as: "Mira" });
+  assert.deepEqual([both.event.name, both.event.was, both.write.body.name], ["Captain Voss", undefined, "Captain Voss"]);
+
+  // An old name nobody has is just a new person.
+  const fresh = await record(["Mira"], { name: "Captain Voss", known_as: "the stranger" });
+  assert.deepEqual([fresh.event.isNew, fresh.write.method], [true, "POST"]);
+});
