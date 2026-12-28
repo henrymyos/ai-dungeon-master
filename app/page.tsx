@@ -8,22 +8,12 @@ import type { CampaignListItem, DmCharacter, DmWorld } from "@/lib/db";
 import type { ToolEvent } from "@/lib/tools";
 import { firstLoad } from "@/lib/first-load";
 import { later } from "@/lib/later";
+import { addTurn, type UsageSummary } from "@/lib/pricing";
 import { sfx } from "@/lib/sfx";
 import {
   NewAdventureForm,
   type NewAdventurePayload,
 } from "@/components/new-adventure-form";
-
-type UsageSummary = {
-  turns: number;
-  tokens: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_read_tokens: number;
-    cache_creation_tokens: number;
-  };
-  estimatedCostUsd: number;
-};
 
 // null when the request fails, same as before; callers own the setState.
 async function loadCharacter(campaignId: string): Promise<DmCharacter | null> {
@@ -474,7 +464,10 @@ function PageInner() {
         onOpenSidebar={() => setSidebarOpen(true)}
         onCampaignChanged={refresh}
         onToolEvent={onToolEvent}
-        onStreamEnd={async () => {
+        onStreamEnd={async (used) => {
+          // A reply says what it cost: counting every past turn again is only for an undo, a retry or a lost reply.
+          if (used && usage) setUsage((u) => u && addTurn(u, used));
+          else void refreshUsage().catch(() => undefined);
           if (activeId) {
             // A failed refresh keeps the sheet the turn's events already updated.
             const [c, w] = await Promise.all([
@@ -487,7 +480,6 @@ function PageInner() {
               if (w) setWorld(w);
             }
           }
-          await refreshUsage();
         }}
         onShareTokenChanged={refresh}
         onForked={async (newId) => {

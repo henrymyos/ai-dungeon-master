@@ -119,11 +119,19 @@ async function main() {
   localStorage.setItem("dm_display_mode", "chat");
   saveDraft("a", "I go home");
   const event = { kind: "advance_arc", new_beat: 3, beat_title: null, total_beats: 3, note: null, tougher: { hp: 25, max_hp: 25 } };
-  reply = `data: ${JSON.stringify({ type: "tool", event })}\n\n${reply}`;
-  const ending = await open(DmChat as never, chat("a"));
+  const usage = { input_tokens: 1, output_tokens: 2, cache_read_tokens: 3, cache_creation_tokens: 4 };
+  reply = `data: ${JSON.stringify({ type: "tool", event })}\n\ndata: ${JSON.stringify({ type: "usage", usage })}\n\n${reply}`;
+  const used: unknown[] = [];
+  const ending = await open(DmChat as never, { ...chat("a"), onStreamEnd: (u: unknown) => used.push(u) });
   await press("Send");
   await pause();
   assert.match(document.body.textContent!, /The end of this story.*max HP is now 25.*Play on: a new one grows from here/);
+  assert.deepEqual(used, [usage], "the reply's own count is handed on");
+  await press("Retry");
+  answerRewind();
+  await pause();
+  await pause();
+  assert.deepEqual(used, [usage, undefined], "a retry took a turn away too: count again");
   await ending.close();
 
   // The landing form's adventure can still be on its way when the sidebar's form takes over.

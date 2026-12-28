@@ -27,6 +27,7 @@ import { actionIdeas } from "@/lib/ideas";
 import { readDraft, saveDraft } from "@/lib/draft";
 import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
+import type { Usage } from "@/lib/pricing";
 import { fetchStory, lateReply, storyFileName, storyText } from "@/lib/story";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
@@ -39,7 +40,8 @@ type Props = {
   onOpenSidebar: () => void;
   onCampaignChanged?: () => void;
   onToolEvent?: (evt: ToolEvent) => void;
-  onStreamEnd?: () => void;
+  /** `used`: what the turn added to the visitor's usage; without it, count again. */
+  onStreamEnd?: (used?: Usage) => void;
   onShareTokenChanged?: () => void;
   onForked?: (newCampaignId: string) => void;
 };
@@ -309,6 +311,7 @@ export function DmChat({
       let currentDmId = dmId;
       let lastTextId = dmId;
       let savedId: number | undefined;
+      let used: Usage | undefined;
       let replyText = "";
       flush = () => {
         if (!pending) {
@@ -360,7 +363,8 @@ export function DmChat({
         }
 
         onCampaignChanged?.();
-        onStreamEnd?.();
+        // A Retry or Edit also took a turn away, so its cost can't just be added on.
+        onStreamEnd?.(forcedAction === undefined ? used : undefined);
       };
 
       while (true) {
@@ -378,6 +382,7 @@ export function DmChat({
             message?: string;
             event?: ToolEvent;
             id?: number;
+            usage?: Usage;
           };
           try {
             parsed = JSON.parse(line.slice(6));
@@ -441,6 +446,8 @@ export function DmChat({
             onToolEvent?.(toolEvt);
           } else if (parsed.type === "error") {
             streamErr = parsed.message ?? "DM call failed.";
+          } else if (parsed.type === "usage") {
+            used = parsed.usage;
           } else if (parsed.type === "done") {
             savedId = parsed.id;
             settle();

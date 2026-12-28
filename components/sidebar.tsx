@@ -15,20 +15,9 @@ import {
   NewAdventureForm,
   type NewAdventurePayload,
 } from "@/components/new-adventure-form";
-import { formatCost } from "@/lib/pricing";
+import { formatCost, type UsageSummary } from "@/lib/pricing";
 import { matchesWords } from "@/lib/search";
 import { useBack } from "@/lib/use-back";
-
-type UsageSummary = {
-  turns: number;
-  tokens: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_read_tokens: number;
-    cache_creation_tokens: number;
-  };
-  estimatedCostUsd: number;
-};
 
 type Props = {
   campaigns: CampaignListItem[];
