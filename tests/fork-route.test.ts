@@ -63,6 +63,8 @@ test("a branch has the HP, items, clock and people of its message, not of today"
       sent[table] = JSON.parse(String(init.body));
       return Response.json(table === "dm_messages" ? [{ id: 9 }] : { id: "new" });
     }
+    // Copied token counts would add the same turns to the visitor's cost twice.
+    if (table === "dm_messages") assert.doesNotMatch(url.searchParams.get("select")!, /tokens/);
     if (url.searchParams.get("select") === "before:scene->before") {
       assert.equal(url.searchParams.get("id"), "gt.5");
       assert.equal(url.searchParams.get("order"), "id.asc");

@@ -148,9 +148,8 @@ export async function POST(
     const msgs = ok(
       await admin
         .from("dm_messages")
-        .select(
-          "id, role, content, scene, created_at, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
-        )
+        // Without the token counts: the original's rows already count those turns' cost.
+        .select("id, role, content, scene, created_at")
         .eq("campaign_id", id)
         .lte("id", msgIdNum)
         // Newest first: at most 1000 rows come back, and the ones next to the

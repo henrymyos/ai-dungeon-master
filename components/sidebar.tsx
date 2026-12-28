@@ -376,10 +376,9 @@ function UsageFooter({ usage }: { usage: UsageSummary | null }) {
   const [open, setOpen] = useState(false);
   if (!usage || usage.turns === 0) return null;
   const t = usage.tokens;
-  const cacheRate =
-    t.input_tokens + t.cache_read_tokens === 0
-      ? 0
-      : t.cache_read_tokens / (t.input_tokens + t.cache_read_tokens);
+  // input_tokens leaves out what was written to the cache, so all three make up the prompt.
+  const prompt = t.input_tokens + t.cache_read_tokens + t.cache_creation_tokens;
+  const cacheRate = prompt === 0 ? 0 : t.cache_read_tokens / prompt;
   return (
     <div className="border-t border-[var(--border)]">
       <button
