@@ -207,8 +207,8 @@ export function numberTwins<T extends { name: string }>(enemies: T[], taken: str
   });
 }
 
-/** The active enemy the DM means: exact name first, then a substring either way,
- *  so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. The name of a
+/** The active enemy the DM means: exact name first, then whole words of it ("Orc" is the Orc
+ *  Raider, not the Cult Sorcerer), then a substring either way, so "Goblin" never lands on "Goblin Archer" while a plain Goblin is up. The name of a
  *  fallen one is nobody: a second blow to "Goblin 1" must not hit "Goblin 10". */
 export function pickEnemy<T extends { name: string; is_active: boolean }>(
   enemies: T[] | null,
@@ -218,9 +218,12 @@ export function pickEnemy<T extends { name: string; is_active: boolean }>(
   const up = (enemies ?? []).filter((e) => e.is_active);
   const named = enemies?.filter((e) => e.name.toLowerCase() === t);
   if (named?.length) return named.find((e) => e.is_active);
-  return (
-    up.find((e) => e.name.toLowerCase().includes(t) || t.includes(e.name.toLowerCase()))
-  );
+  const within = (pad: string) =>
+    up.find((e) => {
+      const name = pad + e.name.toLowerCase() + pad, want = pad + t + pad;
+      return name.includes(want) || want.includes(name);
+    });
+  return within(" ") ?? within("");
 }
 
 // Every query below ends in throwOnError(): a failed read used to look like an

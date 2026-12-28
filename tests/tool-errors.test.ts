@@ -156,6 +156,9 @@ test("pickEnemy prefers the exact name, then a substring, and skips the fallen",
   assert.equal(pickEnemy(foes, "the Goblin Archer")?.name, "Goblin Archer");
   assert.equal(pickEnemy(foes, "Wolf"), undefined);
   assert.equal(pickEnemy(null, "Wolf"), undefined);
+  const cult = [{ name: "Cult Sorcerer", is_active: true }, { name: "Orc Raider", is_active: true }];
+  assert.equal(pickEnemy(cult, "Orc")?.name, "Orc Raider");
+  assert.equal(pickEnemy(cult, "sorc")?.name, "Cult Sorcerer");
   // The last blow named a goblin already down: nobody else takes it.
   const band = [{ name: "Goblin 1", is_active: false }, { name: "Goblin 10", is_active: true }];
   assert.equal(pickEnemy(band, "Goblin 1"), undefined);
