@@ -53,6 +53,8 @@ export type ToolEvent =
       attitude: NpcAttitude;
       relationship: number;
       isNew: boolean;
+      /** The name on record until now, when this call changed it. */
+      was?: string;
     }
   | {
       kind: "record_location";
@@ -442,18 +444,26 @@ export async function executeTool(
       if (!npcName) throw new Error("NPC name required");
 
       const admin = db();
-      const { data: matches } = await admin
-        .from("dm_npcs")
-        .select("id, relationship, name")
-        .eq("campaign_id", campaignId)
-        .ilike("name", likeName(npcName))
-        .throwOnError();
-      const existing = pickByName(matches, npcName);
+      const recorded = async (name: string) => {
+        const { data } = await admin
+          .from("dm_npcs")
+          .select("id, relationship, name")
+          .eq("campaign_id", campaignId)
+          .ilike("name", likeName(name))
+          .throwOnError();
+        return pickByName(data, name);
+      };
+      const byName = await recorded(npcName);
+      const knownAs = String(args.known_as ?? "").trim();
+      const renamed = !byName && knownAs ? await recorded(knownAs) : null;
+      const existing = byName ?? renamed;
 
       if (existing) {
+        const name = renamed ? npcName : existing.name;
         await admin
           .from("dm_npcs")
           .update({
+            name,
             description,
             attitude,
             relationship:
@@ -467,7 +477,7 @@ export async function executeTool(
           .throwOnError();
         return {
           kind: "record_npc",
-          name: existing.name,
+          name,
           description,
           attitude,
           relationship:
@@ -475,6 +485,7 @@ export async function executeTool(
               ? existing.relationship
               : relationship,
           isNew: false,
+          ...(renamed && { was: renamed.name }),
         };
       }
 

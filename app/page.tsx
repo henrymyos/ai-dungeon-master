@@ -322,13 +322,14 @@ function PageInner() {
           };
         if (evt.kind === "record_npc") {
           const idx = prev.npcs.findIndex(
-            (n) => n.name.toLowerCase() === evt.name.toLowerCase(),
+            (n) => n.name.toLowerCase() === (evt.was ?? evt.name).toLowerCase(),
           );
           const next = [...prev.npcs];
           const now = new Date().toISOString();
           if (idx >= 0) {
             next[idx] = {
               ...next[idx],
+              name: evt.name,
               description: evt.description,
               attitude: evt.attitude,
               relationship: evt.relationship,
