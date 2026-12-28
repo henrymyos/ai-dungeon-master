@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeTimeOfDay, formatTime, worldStateForPrompt } from "../lib/world";
+import { describeTimeOfDay, formatTime, inPlay, recalledLore, worldStateForPrompt } from "../lib/world";
 import { minutesLeft, timeLeft } from "../lib/status";
 import type { DmWorld } from "../lib/db";
 import { activeFirst } from "../components/world-panel";
@@ -175,4 +175,10 @@ test("the DM is told to close a fight only once every enemy is down", () => {
   const fight = (...up: boolean[]) => ({ name: "Ambush", description: null, enemies: up.map((is_active, i) => ({ name: `Goblin ${i}`, hp: 5, max_hp: 5, is_active, description: null })) }) as unknown as DmWorld["encounter"];
   assert.match(worldStateForPrompt({ ...base, encounter: fight(false, false) }), /end_encounter/);
   assert.doesNotMatch(worldStateForPrompt({ ...base, encounter: fight(false, true) }), /end_encounter/);
+});
+
+test("older lore and people are recalled by plural or singular", () => {
+  assert.deepEqual(recalledLore(["A smuggler runs the docks.", "The king is ill."], "I ask about the smugglers"), ["A smuggler runs the docks."]);
+  const rows = [...Array.from({ length: 12 }, (_, i) => ({ name: `Guard ${i}` })), { name: "Tom Blackwood" }, { name: "Gus" }];
+  assert.deepEqual(inPlay(rows, "I visit the Blackwoods").slice(12), [{ name: "Tom Blackwood" }]);
 });

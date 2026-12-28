@@ -172,10 +172,14 @@ const dmNotes = (notes: string | null) =>
 
 const KNOWN_LIMIT = 12;
 
+/** Lowercase words of `min` letters or more, plurals and singulars alike: "smugglers" also finds a smuggler. */
+const wordsOf = (s: string, min: number) =>
+  (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= min).map((w) => w.replace(/(?<=\p{L}{3})s$/u, ""));
+
 /** The most recent people or places, plus older ones the player just named
  *  ("back to Mira" for Mira Thornwood): the DM would reinvent those otherwise. */
 export function inPlay<T extends { name: string }>(rows: T[], action: string): T[] {
-  const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const words = (s: string) => wordsOf(s, 3);
   const said = new Set(words(action).filter((w) => w !== "the" && w !== "and"));
   const named = rows.slice(KNOWN_LIMIT).filter((r) => words(r.name).some((w) => said.has(w)));
   return [...rows.slice(0, KNOWN_LIMIT), ...named.slice(0, KNOWN_LIMIT)];
@@ -185,7 +189,7 @@ export function inPlay<T extends { name: string }>(rows: T[], action: string): T
  *  brother forty turns on and the DM would make one up. A word many facts share
  *  ("with", "from") counts for little. */
 export function recalledLore(facts: string[], action: string): string[] {
-  const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
+  const words = (s: string) => new Set(wordsOf(s, 4));
   const said = words(action);
   const known = facts.map((fact) => ({ fact, hits: [...words(fact)].filter((w) => said.has(w)) }));
   const shared = (w: string) => known.filter((k) => k.hits.includes(w)).length;
