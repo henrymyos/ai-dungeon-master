@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { messagesToCompress, recapTranscript } from "../lib/summarize";
+import { messagesToCompress, recapTranscript, wholeSentences } from "../lib/summarize";
 
 // Pure helpers: no API key or database needed, and no Claude call.
 const rows = (n: number) =>
@@ -30,4 +30,9 @@ test("transcript labels speakers and collapses whitespace", () => {
     ]),
     "PLAYER: open the door\nDM:  It creaks. ",
   );
+});
+
+test("a recap cut off at the token limit ends on a whole sentence", () => {
+  assert.equal(wholeSentences('You met Mira. She said "run!" Then the bri'), 'You met Mira. She said "run!"');
+  assert.equal(wholeSentences("You paid 3.5 gold and le"), "You paid 3.5 gold and le"); // nothing whole to keep
 });

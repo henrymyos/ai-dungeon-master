@@ -14,7 +14,7 @@ const KEEP_RECENT = 6;
 const SUMMARY_SYSTEM = `You compress an ongoing fantasy-adventure transcript into a short "Previously…" recap.
 
 Rules:
-- 3–5 sentences total. Past tense. Third person referring to "the player" / "you".
+- 3–5 sentences for a new story. When you are given an earlier recap, keep what it says that still matters and add to it: up to 12 sentences total, oldest events shortest. Past tense. Third person referring to "the player" / "you".
 - Preserve characters met, places visited, decisions made, injuries sustained, items acquired, and unresolved threads.
 - Drop tone, atmosphere, weather, and incidental description.
 - Do NOT add anything not present in the transcript. Do NOT speculate.
@@ -31,6 +31,11 @@ type MessageRow = {
 export function messagesToCompress<T>(msgs: T[]): T[] | null {
   if (msgs.length < SUMMARIZE_THRESHOLD) return null;
   return msgs.slice(0, msgs.length - KEEP_RECENT);
+}
+
+/** A recap cut off at the token limit, back to its last finished sentence. */
+export function wholeSentences(text: string): string {
+  return text.match(/^[\s\S]*[.!?…]["”'’)]*(?=\s|$)/)?.[0] ?? text;
 }
 
 /** One line per message, whitespace collapsed, for the summary prompt. */
@@ -96,7 +101,7 @@ export async function summarizeCampaignIfNeeded(
 
   const res = await anthropic().messages.create({
     model: DM_MODEL,
-    max_tokens: 400,
+    max_tokens: 800,
     system: SUMMARY_SYSTEM,
     messages: [
       {
@@ -105,7 +110,8 @@ export async function summarizeCampaignIfNeeded(
       },
     ],
   }, SIDE_CALL);
-  const text = replyText(res.content);
+  const full = replyText(res.content);
+  const text = res.stop_reason === "max_tokens" ? wholeSentences(full) : full;
   if (!text) return;
 
   const cursor = toCompress[toCompress.length - 1].id;
