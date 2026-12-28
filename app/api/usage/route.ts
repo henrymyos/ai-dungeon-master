@@ -5,6 +5,8 @@ import { getUserId } from "@/lib/user";
 
 export const runtime = "nodejs";
 
+const PAGE = 1000;
+
 export async function GET() {
   const userId = await getUserId();
   const admin = db();
@@ -28,19 +30,29 @@ export async function GET() {
     });
   }
 
-  const { data, error } = await admin
-    .from("dm_messages")
-    .select(
-      "input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
-    )
-    .in("campaign_id", ids)
-    .eq("role", "assistant");
-  if (error) {
-    console.error("Couldn't load usage.", error.message);
-    return NextResponse.json({ error: "Couldn't load usage." }, { status: 500 });
+  // The API returns at most 1000 rows a request, so ask until a page comes back short.
+  const turnsPage = (from: number) =>
+    admin
+      .from("dm_messages")
+      .select(
+        "input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens",
+      )
+      .in("campaign_id", ids)
+      .eq("role", "assistant")
+      .order("id")
+      .range(from, from + PAGE - 1);
+  const rows: NonNullable<Awaited<ReturnType<typeof turnsPage>>["data"]> = [];
+  for (let last = PAGE; last === PAGE; ) {
+    const { data, error } = await turnsPage(rows.length);
+    if (error) {
+      console.error("Couldn't load usage.", error.message);
+      return NextResponse.json({ error: "Couldn't load usage." }, { status: 500 });
+    }
+    rows.push(...data);
+    last = data.length;
   }
 
-  const totals = (data ?? []).reduce(
+  const totals = rows.reduce(
     (acc, r) => ({
       input_tokens: acc.input_tokens + (r.input_tokens ?? 0),
       output_tokens: acc.output_tokens + (r.output_tokens ?? 0),
@@ -57,7 +69,7 @@ export async function GET() {
   );
 
   return NextResponse.json({
-    turns: (data ?? []).filter((r) => (r.output_tokens ?? 0) > 0).length,
+    turns: rows.filter((r) => (r.output_tokens ?? 0) > 0).length,
     tokens: totals,
     estimatedCostUsd: costFor(totals),
   });
