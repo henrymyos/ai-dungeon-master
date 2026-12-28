@@ -154,6 +154,11 @@ export async function POST(req: Request) {
   // it may still be on its way.
   let needsActs = world.arc ? world.current_beat >= beatsOf(world.arc).length : (priorUserCount ?? 0) > 0;
 
+  // Once the reply is saved, a long campaign's old turns are folded into a recap for the next
+  // turn (on failure it sends full history), and a story out of plot gets its next acts. Not
+  // held up by the picture: together they could run past maxDuration, and the next turn needs them.
+  let upkeep: Promise<unknown> | undefined;
+
   const { body, finished } = sseStream(async (send, gone) => {
     const totals = {
       input_tokens: 0,
@@ -408,6 +413,11 @@ export async function POST(req: Request) {
       send({ type: "usage", usage: totals });
       // The id lets the player branch from this reply without a reload.
       send({ type: "done", id: saved.id });
+      upkeep = Promise.all([
+        summarizeCampaignIfNeeded(campaignId).catch((e) => console.warn("recap failed", e)),
+        // Failed, it is asked for again after the next turn.
+        needsActs && writeNextChapter(campaignId).catch((e) => console.warn("next chapter failed", e)),
+      ]);
 
       await scenes;
 
@@ -465,17 +475,7 @@ export async function POST(req: Request) {
   });
   // Keeps the function alive when the player disconnects mid-turn, so the
   // reply is still saved for when they come back.
-  // Then, once the campaign has gotten long, old turns are folded into a recap
-  // for the next turn, when nobody is waiting (on failure it sends full history).
-  after(() =>
-    finished.then(() =>
-      Promise.all([
-        summarizeCampaignIfNeeded(campaignId).catch((e) => console.warn("recap failed", e)),
-        // Failed, it is asked for again after the next turn.
-        needsActs && writeNextChapter(campaignId).catch((e) => console.warn("next chapter failed", e)),
-      ]),
-    ),
-  );
+  after(() => finished.then(() => upkeep));
 
   return new Response(body, {
     headers: {

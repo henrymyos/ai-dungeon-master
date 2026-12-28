@@ -220,12 +220,14 @@ test("the reply is handed over before its picture is drawn, and the picture is s
   let drawing = () => {};
   const drawn = new Promise<void>((r) => (drawing = r));
   const patched: { url: string; body: string }[] = [];
+  let recapLooked = false;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.includes("/v1/messages")) {
       if (calls++ === 0) return sse([...text("The gate opens."), ...end]);
       return Response.json({ id: "m", type: "message", role: "assistant", content: [{ type: "text", text: JSON.stringify(scene) }], usage: {} });
     }
+    if (/dm_campaigns\?select=id(,|%2C)summary/.test(url)) recapLooked = true;
     if (url.includes("/storage/")) {
       await drawn;
       return Response.json([]);
@@ -249,6 +251,7 @@ test("the reply is handed over before its picture is drawn, and the picture is s
   // A quick next turn reads the place and mood from the row, so they can't wait for the picture.
   for (let i = 0; i < 100 && !patched.length; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(patched.length, 1, "the scene is saved while its picture is drawn");
+  assert.ok(recapLooked, "the recap doesn't wait for the picture");
   drawing();
   for (let r = await reader.read(); !r.done; r = await reader.read()) body += new TextDecoder().decode(r.value);
   assert.match(body, /set_scene/);
