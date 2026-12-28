@@ -172,6 +172,18 @@ async function main() {
   }
   localStorage.setItem("dm_tts_enabled", "0");
 
+  // The background sound belongs to the open adventure: calm until its first scene, none without one.
+  const { ambient } = await import("../../lib/ambient");
+  const sounds: string[] = [];
+  Object.assign(ambient, { setMood: (mood: string) => void sounds.push(mood), stop: () => void sounds.push("stop") });
+  localStorage.setItem("dm_ambient_enabled", "1");
+  sessionStorage.clear();
+  const sound = await open(DmChat as never, chat("a"));
+  assert.deepEqual(sounds, ["calm"]);
+  await sound.show({ ...chat("a"), campaignId: null });
+  assert.deepEqual(sounds, ["calm", "stop"]);
+  await sound.close();
+
   // The landing form's adventure can still be on its way when the sidebar's form takes over.
   saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
   const form = { onCreate: async () => true, onClose: () => {} };
