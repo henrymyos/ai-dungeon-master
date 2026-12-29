@@ -91,9 +91,9 @@ export function Sidebar({
               >
                 ✦
               </span>
-              <h1 className="text-base font-semibold tracking-tight">
+              <p className="text-base font-semibold tracking-tight">
                 AI Dungeon Master
-              </h1>
+              </p>
             </div>
             <p className="mt-2 text-xs text-[var(--muted)]">
               Text adventures with Claude.
