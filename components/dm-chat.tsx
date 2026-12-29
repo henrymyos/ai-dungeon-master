@@ -660,9 +660,9 @@ export function DmChat({
         </button>
         {/* On a phone the title gets the first line to itself; the day and the buttons share the next (basis-28 is what pushes the day down there). */}
         <div className="max-sm:contents min-w-0 flex-1">
-          <h2 className="max-sm:flex-1 max-sm:basis-[calc(100%-4rem)] min-w-0 text-sm font-medium break-words">
+          <h1 className="max-sm:flex-1 max-sm:basis-[calc(100%-4rem)] min-w-0 text-sm font-medium break-words">
             {campaignId ? campaignTitle : "AI Dungeon Master"}
-          </h2>
+          </h1>
           {campaignId && world ? (
             <WorldChip world={world} />
           ) : (
