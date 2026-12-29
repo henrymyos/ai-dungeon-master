@@ -165,3 +165,15 @@ export async function drawStoryCard(card: StoryCard): Promise<Blob> {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The card couldn't be drawn."))), "image/png"),
   );
 }
+
+/** Opens a phone's share sheet, where a picture can go to Photos or a friend. False: download it instead. */
+export async function sharePicture(file: File): Promise<boolean> {
+  if (!matchMedia("(pointer: coarse)").matches || !navigator.canShare?.({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (e) {
+    // Closing the sheet is an answer. Anything else (the tap too long ago after slow pictures) isn't.
+    return e instanceof Error && e.name === "AbortError";
+  }
+}

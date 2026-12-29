@@ -22,7 +22,24 @@ const ctx = new Proxy({} as Record<string, unknown>, {
           : () => ({ addColorStop() {} }),
 });
 Object.assign(page.HTMLCanvasElement.prototype, { getContext: () => ctx, toBlob: (done: (b: Blob) => void) => done(new Blob(["png"])) });
-Object.assign(page.HTMLAnchorElement.prototype, { click() {} });
+let downloads = 0;
+Object.assign(page.HTMLAnchorElement.prototype, { click: () => void downloads++ });
+
+// A phone's share sheet that answers `refuse`, or takes the picture.
+let phone = false;
+let refuse: string | null = null;
+const shared: string[] = [];
+const wide = globalThis.matchMedia;
+Object.defineProperty(globalThis, "matchMedia", {
+  value: (q: string) => (q === "(pointer: coarse)" ? { matches: phone } : wide(q)),
+});
+Object.assign(navigator, {
+  canShare: () => true,
+  share: async ({ files }: { files: File[] }) => {
+    if (refuse) throw new DOMException("no", refuse);
+    shared.push(`${files[0].name} ${files[0].type}`);
+  },
+});
 
 const world = (day_count: number, quest: string) => ({
   time_minutes: 480, day_count, weather: "clear", npcs: [], locations: [], lore: [], encounter: null, arc: null, current_beat: 0, statuses: [],
@@ -75,6 +92,23 @@ async function main() {
   assert.match(card, /Saved quest/);
   assert.doesNotMatch(card, /Screen quest/);
   assert.match(card, /Dawn breaks\./);
+  assert.deepEqual([downloads, shared.length], [1, 0], "a computer downloads it");
+
+  phone = true;
+  const saveAgain = async (answer: string | null) => {
+    refuse = answer;
+    await press(/story card/);
+    await pause();
+    return [downloads, shared.length];
+  };
+  assert.deepEqual(await saveAgain(null), [1, 1], "a phone gets the share sheet");
+  assert.match(shared[0], /\.png image\/png$/);
+  assert.deepEqual(await saveAgain("AbortError"), [1, 1], "closing the sheet saves nothing");
+  assert.deepEqual(await saveAgain("NotAllowedError"), [2, 1], "a sheet that can't open falls back to the download");
+  await press(/text file/);
+  await pause();
+  assert.deepEqual([downloads, shared.length], [3, 1], "the text file is always a download");
+  phone = false;
 
   await press(/^Send$/);
   assert.ok(button(/^Story card: ready after this reply$/).disabled, "no card while the DM is changing the world");

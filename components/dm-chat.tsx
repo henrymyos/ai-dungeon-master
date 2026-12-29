@@ -29,7 +29,7 @@ import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
 import type { Usage } from "@/lib/pricing";
 import { fetchStory, lateReply, storyFileName, storyText } from "@/lib/story";
-import { drawStoryCard, storyCard } from "@/lib/story-card";
+import { drawStoryCard, sharePicture, storyCard } from "@/lib/story-card";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -1403,9 +1403,11 @@ function ShareModal({
         ];
         file = await drawStoryCard(storyCard(campaignTitle, rows, character, world));
       }
+      const name = storyFileName(campaignTitle, type);
+      if (type === "png" && (await sharePicture(new File([file], name, { type: "image/png" })))) return;
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      link.download = storyFileName(campaignTitle, type);
+      link.download = name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // Safari reads it after the click.
     } catch {
