@@ -53,5 +53,5 @@ export function storyText(title: string, rows: Pick<DmMessageRow, "role" | "cont
 }
 
 /** A title as a file name every system accepts. */
-export const storyFileName = (title: string) =>
-  `${title.replace(/[^\p{L}\p{N} '-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim() || "My adventure"}.txt`;
+export const storyFileName = (title: string, type: "txt" | "png" = "txt") =>
+  `${title.replace(/[^\p{L}\p{N} '-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim() || "My adventure"}.${type}`;

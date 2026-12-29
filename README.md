@@ -51,7 +51,7 @@ Your class counts: strength, dexterity and wits add to the d20 checks that lean 
 
 ### Operational polish
 - **Per-visitor isolation** via a `visitor_id` cookie set by a Next.js proxy on first request. No login; everyone gets their own campaigns.
-- **Share links** — read-only public URL for any campaign, or save the story as a text file.
+- **Share links** — read-only public URL for any campaign, or save the story as a text file or as a picture card with the hero, the last scene and the quests done (`lib/story-card.ts`).
 - **Live cost tracking** — running total of Anthropic spend per campaign, with cache-hit-rate breakdown.
 - **In-memory rate limits** (40 turns/hr, 12 new adventures/hr per visitor, 3× that per IP so clearing cookies doesn't reset them) to keep a public deploy from getting bot-drained.
 

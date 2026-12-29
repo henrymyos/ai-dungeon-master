@@ -12,7 +12,7 @@ import {
 } from "@/components/icons";
 import { SceneCard } from "@/components/scene-card";
 import { useToast } from "@/components/toast";
-import type { DmMessageRow, DmScene, DmWorld } from "@/lib/db";
+import type { DmCharacter, DmMessageRow, DmScene, DmWorld } from "@/lib/db";
 import type { ToolEvent } from "@/lib/tools";
 import {
   cancelSpeech,
@@ -29,6 +29,7 @@ import { later, type Later } from "@/lib/later";
 import { sfx } from "@/lib/sfx";
 import type { Usage } from "@/lib/pricing";
 import { fetchStory, lateReply, storyFileName, storyText } from "@/lib/story";
+import { drawStoryCard, storyCard } from "@/lib/story-card";
 import { useDialog } from "@/lib/use-dialog";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -748,6 +749,7 @@ export function DmChat({
           campaignId={campaignId}
           campaignTitle={campaignTitle}
           shareToken={shareToken}
+          world={world}
           onClose={() => setShareOpen(false)}
           onChange={onShareTokenChanged ?? (() => {})}
         />
@@ -1306,6 +1308,7 @@ function ShareModal({
   campaignId,
   campaignTitle,
   shareToken,
+  world,
   onClose,
   onChange,
 }: {
@@ -1313,6 +1316,7 @@ function ShareModal({
   campaignId: string;
   campaignTitle: string;
   shareToken: string | null;
+  world: DmWorld | null;
   onClose: () => void;
   onChange: () => void;
 }) {
@@ -1379,14 +1383,23 @@ function ShareModal({
     }
   }
 
-  async function save() {
+  async function save(type: "txt" | "png") {
     setBusy(true);
     try {
       // The server's copy, not the screen's: a reply still being written is left out whole.
-      const text = storyText(campaignTitle, await fetchStory(campaignId));
+      const [rows, sheet] = await Promise.all([
+        fetchStory(campaignId),
+        type === "png" ? fetch(`/api/campaigns/${campaignId}/character`, { cache: "no-store" }) : null,
+      ]);
+      let file = new Blob([storyText(campaignTitle, rows)], { type: "text/plain;charset=utf-8" });
+      if (sheet) {
+        if (!sheet.ok || !world) throw new Error("No sheet");
+        const { character } = (await sheet.json()) as { character: DmCharacter };
+        file = await drawStoryCard(storyCard(campaignTitle, rows, character, world));
+      }
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-      link.download = storyFileName(campaignTitle);
+      link.href = URL.createObjectURL(file);
+      link.download = storyFileName(campaignTitle, type);
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // Safari reads it after the click.
     } catch {
@@ -1458,13 +1471,16 @@ function ShareModal({
               {busy ? "Creating…" : "Create share link"}
             </button>
           )}
-          <button
-            disabled={busy}
-            onClick={save}
-            className="w-full min-h-(--tap) px-3 py-2 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
-          >
-            Save the story as a text file
-          </button>
+          {([["png", "Save a story card (picture)"], ["txt", "Save the story as a text file"]] as const).map(([type, label]) => (
+            <button
+              key={type}
+              disabled={busy}
+              onClick={() => save(type)}
+              className="w-full min-h-(--tap) px-3 py-2 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
     </div>
