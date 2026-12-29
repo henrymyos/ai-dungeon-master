@@ -749,7 +749,7 @@ export function DmChat({
           campaignId={campaignId}
           campaignTitle={campaignTitle}
           shareToken={shareToken}
-          world={world}
+          writing={busy}
           onClose={() => setShareOpen(false)}
           onChange={onShareTokenChanged ?? (() => {})}
         />
@@ -1308,7 +1308,7 @@ function ShareModal({
   campaignId,
   campaignTitle,
   shareToken,
-  world,
+  writing,
   onClose,
   onChange,
 }: {
@@ -1316,7 +1316,8 @@ function ShareModal({
   campaignId: string;
   campaignTitle: string;
   shareToken: string | null;
-  world: DmWorld | null;
+  /** The DM is mid-reply. */
+  writing: boolean;
   onClose: () => void;
   onChange: () => void;
 }) {
@@ -1387,14 +1388,19 @@ function ShareModal({
     setBusy(true);
     try {
       // The server's copy, not the screen's: a reply still being written is left out whole.
-      const [rows, sheet] = await Promise.all([
+      const [rows, state] = await Promise.all([
         fetchStory(campaignId),
-        type === "png" ? fetch(`/api/campaigns/${campaignId}/character`, { cache: "no-store" }) : null,
+        type === "png"
+          ? Promise.all(["character", "world"].map((part) => fetch(`/api/campaigns/${campaignId}/${part}`, { cache: "no-store" })))
+          : null,
       ]);
       let file = new Blob([storyText(campaignTitle, rows)], { type: "text/plain;charset=utf-8" });
-      if (sheet) {
-        if (!sheet.ok || !world) throw new Error("No sheet");
-        const { character } = (await sheet.json()) as { character: DmCharacter };
+      if (state) {
+        if (state.some((res) => !res.ok)) throw new Error("No sheet or world");
+        const [{ character }, { world }] = (await Promise.all(state.map((res) => res.json()))) as [
+          { character: DmCharacter },
+          { world: DmWorld },
+        ];
         file = await drawStoryCard(storyCard(campaignTitle, rows, character, world));
       }
       const link = document.createElement("a");
@@ -1474,11 +1480,12 @@ function ShareModal({
           {([["png", "Save a story card (picture)"], ["txt", "Save the story as a text file"]] as const).map(([type, label]) => (
             <button
               key={type}
-              disabled={busy}
+              // Mid-reply the saved day and quests can already be ahead of the saved story.
+              disabled={busy || (writing && type === "png")}
               onClick={() => save(type)}
               className="w-full min-h-(--tap) px-3 py-2 text-sm rounded-md border border-[var(--border)] text-zinc-200 hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
             >
-              {label}
+              {writing && type === "png" ? "Story card: ready after this reply" : label}
             </button>
           ))}
         </div>
