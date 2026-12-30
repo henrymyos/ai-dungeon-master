@@ -28,7 +28,7 @@ Your class counts: strength, dexterity and wits add to the d20 checks that lean 
 - Status effects (buffs, debuffs, conditions, injuries) with expiry timers tied to in-world minutes.
 
 ### World
-- **NPCs** with attitude (`friendly` / `hostile` / `suspicious` / `allied` / `fearful` / `neutral`) and a relationship score the DM can update.
+- **NPCs** with attitude (`friendly` / `hostile` / `suspicious` / `allied` / `fearful` / `neutral`) and a relationship score the DM can update, drawn as a bond bar in the world panel.
 - **Locations** and **lore** the DM records as you discover them — surfaced in a collapsible world panel.
 - **Clock + weather** that the DM advances in minutes; days roll over automatically.
 - **Encounters** — distinct mode the DM enters with `start_encounter`, tracked enemies with HP bars, ends with `end_encounter`.
