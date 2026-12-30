@@ -25,13 +25,25 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
     world.npcs.length > 0 ||
     world.locations.length > 0 ||
     world.lore.length > 0 ||
-    world.quests.length > 0;
+    world.quests.length > 0 ||
+    !!world.summary;
   if (!hasAny) return null;
   return (
     <div className="border-t border-[var(--border)] px-4 py-3 space-y-2 text-xs">
       <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
         World
       </p>
+      {/* The DM's own recap of older turns, for coming back after a while. Long, so it starts closed. */}
+      <Section
+        title="Story so far"
+        items={world.summary ? [world.summary] : []}
+        startOpen={false}
+        render={(recap) => (
+          <li key="recap" className="text-xs leading-relaxed text-zinc-300 break-words">
+            {recap}
+          </li>
+        )}
+      />
       <Section
         title={`Quests · ${world.quests.filter((q) => q.status === "active").length} active`}
         items={activeFirst(world.quests)}
@@ -154,12 +166,14 @@ function Section<T>({
   title,
   items,
   render,
+  startOpen = true,
 }: {
   title: string;
   items: T[];
+  startOpen?: boolean;
   render: (item: T) => React.ReactNode;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(startOpen);
   const [all, setAll] = useState(false);
   if (items.length === 0) return null;
   return (

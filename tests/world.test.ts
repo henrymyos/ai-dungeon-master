@@ -17,6 +17,7 @@ const base: DmWorld = {
   quests: [],
   arc: null,
   current_beat: 0,
+  summary: null,
 };
 
 test("formatTime wraps past midnight and zero-pads", () => {

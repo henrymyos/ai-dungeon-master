@@ -33,6 +33,7 @@ Your class counts: strength, dexterity and wits add to the d20 checks that lean 
 - **Clock + weather** that the DM advances in minutes; days roll over automatically.
 - **Encounters** — distinct mode the DM enters with `start_encounter`, tracked enemies with HP bars, ends with `end_encounter`.
 - **Quests** with `active` / `completed` / `failed` / `abandoned` status.
+- **Story so far** in the world panel: the recap the DM already keeps of older turns, for coming back after a while (no extra AI call).
 
 ### Story structure
 - **Twelve story starters** and "Surprise me" on the new-adventure form (`lib/starters.ts`): a tap fills in the world and a fitting class, and you can edit both before you begin.
