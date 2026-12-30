@@ -25,7 +25,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
   const reads = await Promise.all([
     admin
       .from("dm_campaigns")
-      .select("time_minutes, day_count, weather, story_arc, current_beat")
+      .select("time_minutes, day_count, weather, story_arc, current_beat, summary")
       .eq("id", campaignId)
       .single(),
     admin
@@ -143,6 +143,7 @@ export async function loadWorld(campaignId: string): Promise<DmWorld | null> {
     quests: (quests ?? []) as DmQuest[],
     arc: (campaign.story_arc ?? null) as StoryArc | null,
     current_beat: campaign.current_beat ?? 0,
+    summary: campaign.summary ?? null,
   };
 }
 

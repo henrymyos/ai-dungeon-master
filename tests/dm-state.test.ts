@@ -36,6 +36,7 @@ const world: DmWorld = {
   quests: [],
   arc: null,
   current_beat: 0,
+  summary: null,
 };
 
 test("static prompt is stable across calls (prompt cache depends on it)", () => {

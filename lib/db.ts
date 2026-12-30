@@ -122,6 +122,8 @@ export type DmWorld = {
   quests: DmQuest[];
   arc: StoryArc | null;
   current_beat: number;
+  /** The recap of older turns (lib/summarize), null until the story is long enough for one. */
+  summary: string | null;
 };
 
 export type DmScene = {
