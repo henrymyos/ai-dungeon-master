@@ -81,6 +81,7 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
             <p className="text-xs text-[var(--muted)] break-words">
               {n.description}
             </p>
+            <Bond score={n.relationship} />
           </li>
         )}
       />
@@ -113,6 +114,27 @@ export function WorldPanel({ world }: { world: DmWorld | null }) {
           </li>
         )}
       />
+    </div>
+  );
+}
+
+/** How a character feels about the hero, -100 to 100: a bar that grows right in green
+ *  or left in red from the middle. 0 is a stranger, so there is nothing to show. */
+function Bond({ score }: { score: number }) {
+  if (!score) return null;
+  const good = score > 0;
+  return (
+    <div className="mt-1 flex items-center gap-2 text-xs text-[var(--muted)]">
+      <span>Bond</span>
+      <span aria-hidden="true" className="relative h-1 flex-1 rounded-full bg-[var(--border)]">
+        <span
+          className={`absolute inset-y-0 rounded-full transition-[width] duration-500 ${good ? "left-1/2 bg-emerald-400" : "right-1/2 bg-red-400"}`}
+          style={{ width: `${Math.min(100, Math.abs(score)) / 2}%` }}
+        />
+      </span>
+      <span className={`tabular-nums ${good ? "text-emerald-400" : "text-red-400"}`}>
+        {good ? "+" : "−"}{Math.abs(score)}
+      </span>
     </div>
   );
 }
