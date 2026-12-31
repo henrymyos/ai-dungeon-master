@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* Shared design tokens v1 (type, spacing, radii, --tap). The :root below keeps this app's amber palette. */
 @import "./tokens.css";
+/* A phone held sideways: every row above and below the story is story lost. */
+@custom-variant short (@media (max-height: 500px) and (orientation: landscape));
 
 :root {
   --background: #0a0907;
