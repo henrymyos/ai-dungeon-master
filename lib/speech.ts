@@ -8,9 +8,8 @@
  *     We re-read on the `voiceschanged` event.
  *   - The engine silently pauses after ~15s of utterance; call .resume()
  *     defensively before each speak.
- *   - The first utterance after a page load may need a user gesture. Don't
- *     queue a silent one to get it: at volume 0 macOS Chrome stays stuck in
- *     "speaking" and drops the real one. The speaker toggle's tap is enough.
+ *
+ * iPhones drop every speak() until one has run inside a tap: see unlockSpeech().
  */
 
 const STORAGE_KEY = "dm_tts_enabled";
@@ -98,6 +97,14 @@ export function cancelSpeech() {
   if (!isTtsAvailable()) return;
   clearTimeout(waiting);
   window.speechSynthesis.cancel();
+}
+
+/**
+ * Call inside the tap when the narration itself comes later. The utterance is empty,
+ * not volume 0: that left macOS Chrome stuck in "speaking", dropping the real one.
+ */
+export function unlockSpeech() {
+  if (isTtsEnabled()) window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
 }
 
 /** Narration is rendered as GFM, so drop its syntax before the voice reads "asterisk" or "greater than" aloud. */

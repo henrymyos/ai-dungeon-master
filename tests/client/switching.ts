@@ -9,15 +9,20 @@ for (const key of ["window", "document", "sessionStorage", "localStorage", "matc
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-// What is being read aloud right now.
+// What is being read aloud right now. While not `allowed`, like an iPhone: silent until a speak() inside a tap.
 let voice = "";
+let inTap = false;
+let allowed = true;
 Object.defineProperty(page, "speechSynthesis", {
   value: {
     speaking: false, pending: false, paused: false,
     getVoices: () => [{ name: "Samantha", lang: "en-US" }],
     addEventListener() {}, resume() {},
     cancel: () => void (voice = ""),
-    speak: (u: { text: string }) => void (voice = u.text),
+    speak: (u: { text: string }) => {
+      allowed ||= inTap;
+      if (allowed) voice = u.text;
+    },
   },
 });
 Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(public text: string) {} } });
@@ -52,7 +57,11 @@ async function main() {
   const press = async (label: string) => {
     const button = [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
     assert.ok(button, `no "${label}" button`);
-    await act(async () => button.click());
+    await act(async () => {
+      inTap = true;
+      button.click();
+      inTap = false;
+    });
   };
   const type = async (label: string, text: string) => {
     const box = document.querySelector(`[aria-label="${label}"]`)!;
@@ -195,6 +204,7 @@ async function main() {
   });
   await press("Send");
   await pause();
+  allowed = false; // As if this were the page's first tap on the voice.
   await press("Unmute narration");
   assert.equal(voice, "", "not half a reply");
   endReply();
@@ -203,6 +213,13 @@ async function main() {
   await press("Mute narration");
   await press("Unmute narration");
   assert.equal(voice, "Half a reply.", "both halves when asked again");
+  // After a reload with the voice still on, sending is the only tap before the reply.
+  allowed = false;
+  reply = 'data: {"type":"token","text":"Next reply."}\n\ndata: {"type":"done","id":10}\n\n';
+  await type("What do you do?", "I hide");
+  await press("Send");
+  await pause();
+  assert.equal(voice, "Next reply.", "heard after a reload");
   await listen.close();
   localStorage.setItem("dm_tts_enabled", "0");
 
