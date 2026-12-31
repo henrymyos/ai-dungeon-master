@@ -650,7 +650,7 @@ export function DmChat({
 
   return (
     <main className="flex-1 flex flex-col min-w-0">
-      <header className="px-3 sm:px-4 md:px-6 py-2 sm:py-4 border-b border-[var(--border)] flex max-sm:flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3">
+      <header className="px-3 sm:px-4 md:px-6 py-2 sm:py-4 short:py-1 border-b border-[var(--border)] flex max-sm:flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3">
         <button
           onClick={onOpenSidebar}
           className="md:hidden -ml-2 w-(--tap) h-(--tap) shrink-0 flex items-center justify-center text-[var(--muted)] hover:text-zinc-100 rounded-(--r-md)"
@@ -825,13 +825,13 @@ export function DmChat({
       </div>
 
       {campaignId && (
-        <div className="border-t border-[var(--border)] px-3 sm:px-4 pt-3 safe-bottom">
+        <div className="border-t border-[var(--border)] px-3 sm:px-4 pt-3 short:pt-1 safe-bottom short:flex short:items-center short:gap-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               send();
             }}
-            className="max-w-3xl mx-auto flex items-end gap-2 bg-[#1a1410]/50 border border-[var(--border)] rounded-2xl
+            className="max-w-3xl mx-auto short:flex-1 short:min-w-0 flex items-end gap-2 bg-[#1a1410]/50 border border-[var(--border)] rounded-2xl
                        focus-within:border-[var(--accent)]/50 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]
                        transition-all px-3 py-1"
           >
@@ -879,7 +879,7 @@ export function DmChat({
             )}
           </form>
           {/* Always there, so the story doesn't jump when typing starts or a reply comes in. */}
-          <div role="group" aria-label="Ideas" className="max-w-3xl mx-auto mt-1 min-h-(--tap) flex gap-2 overflow-x-auto sm:justify-center-safe">
+          <div role="group" aria-label="Ideas" className="max-w-3xl mx-auto mt-1 short:m-0 short:max-w-[45%] min-h-(--tap) flex gap-2 overflow-x-auto sm:justify-center-safe">
             {(world ? actionIdeas(world, lastReply(messages)) : []).map((idea) => (
               <button
                 key={idea}
