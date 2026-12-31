@@ -20,6 +20,7 @@ import {
   isTtsEnabled,
   setTtsEnabled,
   speak,
+  unlockSpeech,
 } from "@/lib/speech";
 import { ATTRIBUTE_LABEL, signed } from "@/lib/attributes";
 import { ambient } from "@/lib/ambient";
@@ -146,9 +147,8 @@ export function DmChat({
     setTtsOn(next);
     setTtsEnabled(next);
     if (!next) cancelSpeech();
-    // A reply still being written is read once it's whole. Speaking inside this tap is
-    // also what allows the voice at all on iPhones.
-    else if (!busy) speak(lastReply(messages));
+    else if (busy) unlockSpeech(); // A reply still being written is read once it's whole.
+    else speak(lastReply(messages));
   }
 
   function toggleAmbient() {
@@ -265,6 +265,7 @@ export function DmChat({
 
     sfx.wake();
     cancelSpeech(); // The last reply has been answered.
+    unlockSpeech(); // After a reload with the voice on, this is the only tap before the next one.
     if (undoneRef.current && !(await settleUndo())) return;
 
     const userId = `u-${Date.now()}`;
