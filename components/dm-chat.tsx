@@ -10,6 +10,7 @@ import {
   SendIcon,
   SpeakerIcon,
 } from "@/components/icons";
+import { GamesHome } from "@/components/games-home";
 import { SceneCard } from "@/components/scene-card";
 import { useToast } from "@/components/toast";
 import type { DmCharacter, DmMessageRow, DmScene, DmWorld } from "@/lib/db";
@@ -655,6 +656,7 @@ export function DmChat({
   return (
     <main className="flex-1 flex flex-col min-w-0">
       <header className="px-3 sm:px-4 md:px-6 py-2 sm:py-4 short:py-1 border-b border-[var(--border)] flex max-sm:flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3">
+        <GamesHome ask={!!campaignId} />
         <button
           onClick={onOpenSidebar}
           className="md:hidden -ml-2 w-(--tap) h-(--tap) shrink-0 flex items-center justify-center text-[var(--muted)] hover:text-zinc-100 rounded-(--r-md)"
@@ -664,7 +666,7 @@ export function DmChat({
         </button>
         {/* On a phone the title gets the first line to itself; the day and the buttons share the next (basis-28 is what pushes the day down there). */}
         <div className="max-sm:contents min-w-0 flex-1">
-          <h1 className="max-sm:flex-1 max-sm:basis-[calc(100%-4rem)] min-w-0 text-sm font-medium break-words">
+          <h1 className="max-sm:flex-1 max-sm:basis-[calc(100%-9rem)] min-w-0 text-sm font-medium break-words">
             {campaignId ? campaignTitle : "AI Dungeon Master"}
           </h1>
           {campaignId && world ? (
