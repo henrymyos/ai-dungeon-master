@@ -158,3 +158,11 @@ export function DiceIcon({
     </svg>
   );
 }
+
+export function HomeIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 9.5 10 3.5l7 6M5 8.5V16.5h10V8.5" />
+    </svg>
+  );
+}

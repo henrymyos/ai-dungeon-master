@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DmChat } from "@/components/dm-chat";
+import { GamesBar } from "@/components/games-home";
 import { Sidebar } from "@/components/sidebar";
 import { ToastProvider, useToast } from "@/components/toast";
 import type { CampaignListItem, DmCharacter, DmWorld } from "@/lib/db";
@@ -500,40 +501,43 @@ function LandingPage({
   creating: boolean;
 }) {
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center px-4 py-6 sm:py-10 relative overflow-clip">
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[var(--accent)]/[0.06] to-transparent" />
-      <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[520px] h-[520px] bg-[var(--accent)]/[0.08] rounded-full blur-3xl" />
-      <div className="relative z-10 text-center mb-5 sm:mb-8 max-w-2xl">
-        <div
-          aria-hidden="true"
-          className="mx-auto relative w-11 h-11 sm:w-14 sm:h-14 rounded-(--r-md) sm:rounded-2xl bg-[var(--accent)]/15 border border-[var(--accent)]/30
-                     flex items-center justify-center mb-3 sm:mb-5
-                     shadow-[0_0_45px_-5px_rgba(245,158,11,0.6)] text-[var(--accent)] text-2xl"
-        >
-          ✦
+    <div className="min-h-dvh flex flex-col">
+      <GamesBar />
+      <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-10 relative overflow-clip">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[var(--accent)]/[0.06] to-transparent" />
+        <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[520px] h-[520px] bg-[var(--accent)]/[0.08] rounded-full blur-3xl" />
+        <div className="relative z-10 text-center mb-5 sm:mb-8 max-w-2xl">
+          <div
+            aria-hidden="true"
+            className="mx-auto relative w-11 h-11 sm:w-14 sm:h-14 rounded-(--r-md) sm:rounded-2xl bg-[var(--accent)]/15 border border-[var(--accent)]/30
+                       flex items-center justify-center mb-3 sm:mb-5
+                       shadow-[0_0_45px_-5px_rgba(245,158,11,0.6)] text-[var(--accent)] text-2xl"
+          >
+            ✦
+          </div>
+          <h1 className="text-[length:var(--fs-32)] sm:text-[length:var(--fs-44)] leading-(--lh-head) font-semibold tracking-tight">
+            AI Dungeon Master
+          </h1>
+          <p className="mt-2 sm:mt-3 text-sm sm:text-base text-[var(--muted)] leading-normal sm:leading-relaxed">
+            A text adventure where Claude is the dungeon master. Describe what you
+            do; the world streams back vivid second-person prose, illustrated
+            scenes, and a living world that remembers your choices.
+          </p>
         </div>
-        <h1 className="text-[length:var(--fs-32)] sm:text-[length:var(--fs-44)] leading-(--lh-head) font-semibold tracking-tight">
-          AI Dungeon Master
-        </h1>
-        <p className="mt-2 sm:mt-3 text-sm sm:text-base text-[var(--muted)] leading-normal sm:leading-relaxed">
-          A text adventure where Claude is the dungeon master. Describe what you
-          do; the world streams back vivid second-person prose, illustrated
-          scenes, and a living world that remembers your choices.
+        <div className="relative z-10 w-full">
+          <NewAdventureForm
+            inline
+            onCreate={onCreate}
+            ctaLabel={creating ? "Starting…" : "Begin adventure"}
+            title="Begin your first adventure"
+            subtitle="Tap a story or write your own world. Leave it blank and the DM picks."
+          />
+        </div>
+        <p className="relative z-10 mt-6 text-xs text-[var(--muted)]">
+          No login. Your progress is tied to this browser.
         </p>
-      </div>
-      <div className="relative z-10 w-full">
-        <NewAdventureForm
-          inline
-          onCreate={onCreate}
-          ctaLabel={creating ? "Starting…" : "Begin adventure"}
-          title="Begin your first adventure"
-          subtitle="Tap a story or write your own world. Leave it blank and the DM picks."
-        />
-      </div>
-      <p className="relative z-10 mt-6 text-xs text-[var(--muted)]">
-        No login. Your progress is tied to this browser.
-      </p>
-    </main>
+      </main>
+    </div>
   );
 }
 

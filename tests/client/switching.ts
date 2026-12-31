@@ -49,6 +49,7 @@ async function main() {
   const { act, createElement: h } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { DmChat } = await import("../../components/dm-chat");
+  const { DRAWER } = await import("../../components/games-home");
   const { NewAdventureForm } = await import("../../components/new-adventure-form");
   const { ToastProvider } = await import("../../components/toast");
   const { readDraft, saveDraft } = await import("../../lib/draft");
@@ -234,6 +235,27 @@ async function main() {
   await sound.show({ ...chat("a"), campaignId: null });
   assert.deepEqual(sounds, ["calm", "stop"]);
   await sound.close();
+
+  // "Games" asks before it leaves an open story, and goes straight to the Game Drawer without one.
+  const went: string[] = [];
+  Object.defineProperty(page.location, "assign", { value: (to: string) => void went.push(to) });
+  const games = async () => {
+    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "Games")!;
+    const click = new page.MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => link.dispatchEvent(click as never));
+    return { href: link.href, asked: !!document.querySelector('[aria-label="Leave this game?"]'), stopped: click.defaultPrevented };
+  };
+  const leaving = await open(DmChat as never, chat("a"));
+  assert.deepEqual(await games(), { href: `${DRAWER}/`, asked: true, stopped: true });
+  await press("Stay");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.deepEqual(went, []);
+  await games();
+  await press("Leave");
+  assert.deepEqual(went, [DRAWER]);
+  await leaving.show({ ...chat("a"), campaignId: null });
+  assert.equal((await games()).asked, false);
+  await leaving.close();
 
   // The landing form's adventure can still be on its way when the sidebar's form takes over.
   saveDraft("new-adventure", JSON.stringify({ scenario: "A lighthouse" }));
