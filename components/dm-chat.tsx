@@ -146,6 +146,9 @@ export function DmChat({
     setTtsOn(next);
     setTtsEnabled(next);
     if (!next) cancelSpeech();
+    // A reply still being written is read once it's whole. Speaking inside this tap is
+    // also what allows the voice at all on iPhones.
+    else if (!busy) speak(lastReply(messages));
   }
 
   function toggleAmbient() {
@@ -904,8 +907,17 @@ export function DmChat({
   );
 }
 
-const lastReply = (messages: Message[]) =>
-  messages.reduce((last, m) => (m.kind === "msg" && m.role === "assistant" ? m.content : last), "");
+/** The newest reply in full: a dice roll or another tool card splits it into several messages. */
+function lastReply(messages: Message[]): string {
+  let reply = "";
+  let answered = true;
+  for (const m of messages) {
+    if (m.kind !== "msg") continue;
+    if (m.role === "assistant") reply = answered ? m.content : reply + m.content;
+    answered = m.role === "user";
+  }
+  return reply;
+}
 
 function EmptyState() {
   return (

@@ -24,7 +24,7 @@ Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(public
 
 const sent: string[] = [];
 let answerRewind = () => {};
-let reply = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
+let reply: string | ReadableStream = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url.endsWith("/messages")) {
     const id = url.split("/")[3];
@@ -170,6 +170,40 @@ async function main() {
     assert.equal(voice, "", `${name}: the voice stops`);
     await app.close();
   }
+  localStorage.setItem("dm_tts_enabled", "0");
+
+  // Turning the voice on reads the reply on screen, but not one that is still being written.
+  sessionStorage.clear();
+  voice = "";
+  const listen = await open(DmChat as never, chat("a"));
+  await press("Unmute narration");
+  assert.equal(voice, "a reply", "read at once");
+  await press("Mute narration");
+  assert.equal(voice, "", "and stopped");
+  await type("What do you do?", "I run");
+  let endReply = () => {};
+  reply = new ReadableStream({
+    start(c) {
+      const send = (s: string) => c.enqueue(new TextEncoder().encode(s));
+      send('data: {"type":"token","text":"Half a"}\n\n');
+      endReply = () => {
+        send(`data: ${JSON.stringify({ type: "tool", event })}\n\n`); // Its card splits the reply in two.
+        send('data: {"type":"token","text":" reply."}\n\ndata: {"type":"done","id":9}\n\n');
+        c.close();
+      };
+    },
+  });
+  await press("Send");
+  await pause();
+  await press("Unmute narration");
+  assert.equal(voice, "", "not half a reply");
+  endReply();
+  await pause();
+  assert.equal(voice, "Half a reply.");
+  await press("Mute narration");
+  await press("Unmute narration");
+  assert.equal(voice, "Half a reply.", "both halves when asked again");
+  await listen.close();
   localStorage.setItem("dm_tts_enabled", "0");
 
   // The background sound belongs to the open adventure: calm until its first scene, none without one.
