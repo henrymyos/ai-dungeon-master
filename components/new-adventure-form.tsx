@@ -157,7 +157,7 @@ export function NewAdventureForm({
           onChange={(e) => edit({ scenario: e.target.value })}
           rows={3}
           maxLength={1000}
-          placeholder="You wake up in the burning hold of a slaver ship…"
+          placeholder="You wake up in the burning hold of a pirate ship…"
           className="w-full resize-none field-sizing-content min-h-17 sm:min-h-23 max-h-60 bg-zinc-900/60 border border-[var(--border)] rounded-(--r-sm) px-3 py-2 text-base text-zinc-100
                      outline-none focus:border-[var(--accent)]/50"
         />
