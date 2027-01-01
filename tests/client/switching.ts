@@ -125,7 +125,7 @@ async function main() {
   await press("Send");
   const box = document.querySelector('[aria-label="What do you do?"]')!;
   await act(async () => box.dispatchEvent(new page.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }) as never));
-  assert.deepEqual(sent, [], "not before the story is there");
+  assert.equal(sent.length, 0, "not before the story is there");
   landStory();
   await pause();
   await press("Send");
