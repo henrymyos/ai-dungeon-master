@@ -29,9 +29,11 @@ Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(public
 
 const sent: string[] = [];
 let answerRewind = () => {};
+let storyRead = Promise.resolve();
 let reply: string | ReadableStream = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url.endsWith("/messages")) {
+    await storyRead;
     const id = url.split("/")[3];
     const turn = [["user", `${id} action`], ["assistant", `${id} reply`]];
     const rows = [...turn, ...turn]; // Two, so one is left to undo after the first undo.
@@ -112,6 +114,25 @@ async function main() {
     if (name !== "undo") assert.equal(readDraft("a"), name === "send" ? "I run" : "a action", name);
     await app.close();
   }
+
+  // A draft waits in the box while its story loads: sent now, its reply would go down when the story lands.
+  sent.length = 0;
+  sessionStorage.clear();
+  saveDraft("a", "I run");
+  let landStory = () => {};
+  storyRead = new Promise((go) => (landStory = go));
+  const early = await open(DmChat as never, chat("a"));
+  await press("Send");
+  const box = document.querySelector('[aria-label="What do you do?"]')!;
+  await act(async () => box.dispatchEvent(new page.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }) as never));
+  assert.deepEqual(sent, [], "not before the story is there");
+  landStory();
+  await pause();
+  await press("Send");
+  await pause();
+  assert.equal(sent.length, 1);
+  assert.match(document.querySelector("main")!.textContent!, /a reply.*I run.*LEAKED/, "the story, the action and its reply");
+  await early.close();
 
   // Edit works in both views: the old turn goes, the new words are sent in its place.
   for (const [mode, take] of [["chat", "Undo last turn"], ["cinematic", "Undo"]]) {
