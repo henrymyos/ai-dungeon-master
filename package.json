@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint/",
-    "test": "tsx --conditions=react-server --test tests/*.test.ts"
+    "test": "tsx --conditions=react-server --test --test-force-exit tests/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

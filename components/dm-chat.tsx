@@ -262,7 +262,8 @@ export function DmChat({
 
   async function send(forcedAction?: string) {
     const action = (forcedAction ?? input).trim();
-    if (!action || busy || pendingRef.current || !campaignId) return;
+    // Not while the story loads: when it lands it replaces the log, new reply and all.
+    if (!action || busy || loading || pendingRef.current || !campaignId) return;
 
     sfx.wake();
     cancelSpeech(); // The last reply has been answered.
@@ -873,7 +874,7 @@ export function DmChat({
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim()}
+                disabled={loading || !input.trim()}
                 className="shrink-0 flex items-center justify-center w-(--tap) h-(--tap) rounded-(--r-md)
                            bg-[var(--accent)] text-zinc-950
                            disabled:bg-[#2a1f15] disabled:text-zinc-600
