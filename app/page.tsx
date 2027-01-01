@@ -107,11 +107,12 @@ function PageInner() {
   useEffect(() => {
     initialLoad.current = (async () => {
       const list = await firstLoad(refresh, refreshUsage);
+      if (!list) toast.error("Your adventures couldn't be loaded. Nothing is lost: reload in a moment.");
       const last = readLast();
       if (list && list.length > 0) setActiveId((list.find((c) => c.id === last) ?? list[0]).id);
       setLoading(false);
     })();
-  }, [refresh, refreshUsage]);
+  }, [refresh, refreshUsage, toast]);
 
   useEffect(() => {
     if (!loading) writeReturning(campaigns.length > 0);

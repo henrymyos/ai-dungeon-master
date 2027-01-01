@@ -169,6 +169,8 @@ export function DmChat({
   }
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);
   // Not "": the save below would drop the draft of an adventure that is already picked on mount.
   const [input, setInput] = useState(() => readDraft(campaignId));
   const [busy, setBusy] = useState(false);
@@ -209,6 +211,7 @@ export function DmChat({
     if (!campaignId) return ambient.stop();
     (async () => {
       setLoading(true);
+      setLoadFailed(false);
       try {
         await savingRef.current; // Or an adventure left and reopened shows its undone turn.
         if (cancelled) return;
@@ -216,9 +219,8 @@ export function DmChat({
         if (cancelled) return;
         setMessages(toLog(rows));
         syncMood(rows);
-      } catch (e) {
-        if (!cancelled)
-          toast.error(e instanceof Error ? e.message : "Load failed.");
+      } catch {
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -234,7 +236,7 @@ export function DmChat({
       undoneRef.current = null;
       if (undone) savingRef.current = undone.now();
     };
-  }, [campaignId, toast]);
+  }, [campaignId, loadTry]);
 
   // Follow the reply as it's written, unless the player scrolled up to read.
   const followRef = useRef(true);
@@ -262,8 +264,8 @@ export function DmChat({
 
   async function send(forcedAction?: string) {
     const action = (forcedAction ?? input).trim();
-    // Not while the story loads: when it lands it replaces the log, new reply and all.
-    if (!action || busy || loading || pendingRef.current || !campaignId) return;
+    // Not without the story: when it lands it replaces the log, new reply and all.
+    if (!action || busy || loading || loadFailed || pendingRef.current || !campaignId) return;
 
     sfx.wake();
     cancelSpeech(); // The last reply has been answered.
@@ -767,6 +769,16 @@ export function DmChat({
           <EmptyState />
         ) : loading ? (
           <SkeletonChat />
+        ) : loadFailed ? (
+          <div role="alert" className="h-full flex flex-col items-center justify-center text-center">
+            <p className="text-sm">This adventure couldn&apos;t be loaded. Nothing is lost.</p>
+            <button
+              onClick={() => setLoadTry((n) => n + 1)}
+              className="mt-3 min-h-(--tap) px-4 rounded-(--r-md) bg-[var(--accent)] text-zinc-950 text-sm font-medium hover:brightness-110 transition-all"
+            >
+              Try again
+            </button>
+          </div>
         ) : displayMode === "cinematic" ? (
           <CinematicView
             messages={messages}
@@ -874,7 +886,7 @@ export function DmChat({
             ) : (
               <button
                 type="submit"
-                disabled={loading || !input.trim()}
+                disabled={loading || loadFailed || !input.trim()}
                 className="shrink-0 flex items-center justify-center w-(--tap) h-(--tap) rounded-(--r-md)
                            bg-[var(--accent)] text-zinc-950
                            disabled:bg-[#2a1f15] disabled:text-zinc-600
@@ -891,7 +903,7 @@ export function DmChat({
               <button
                 key={idea}
                 type="button"
-                disabled={busy || loading || !!input.trim()}
+                disabled={busy || loading || loadFailed || !!input.trim()}
                 onClick={() => {
                   setInput(idea);
                   // On a phone the keyboard would cover the story; Send is right there.

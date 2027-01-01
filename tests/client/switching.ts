@@ -30,10 +30,12 @@ Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(public
 const sent: string[] = [];
 let answerRewind = () => {};
 let storyRead = Promise.resolve();
+let storyDown = false;
 let reply: string | ReadableStream = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url.endsWith("/messages")) {
     await storyRead;
+    if (storyDown) return new Response("{}", { status: 500 });
     const id = url.split("/")[3];
     const turn = [["user", `${id} action`], ["assistant", `${id} reply`]];
     const rows = [...turn, ...turn]; // Two, so one is left to undo after the first undo.
@@ -133,6 +135,23 @@ async function main() {
   assert.equal(sent.length, 1);
   assert.match(document.querySelector("main")!.textContent!, /a reply.*I run.*LEAKED/, "the story, the action and its reply");
   await early.close();
+
+  // A story that couldn't be read says so: it must not pass for an empty one, or take an action.
+  sent.length = 0;
+  sessionStorage.clear();
+  saveDraft("a", "I run");
+  storyDown = true;
+  const down = await open(DmChat as never, chat("a"));
+  assert.match(document.querySelector('[role="alert"]')!.textContent!, /couldn't be loaded/);
+  await press("Send");
+  assert.equal(sent.length, 0);
+  storyDown = false;
+  await press("Try again");
+  await pause();
+  assert.equal(document.querySelector('main [role="alert"]'), null);
+  assert.match(document.querySelector("main")!.textContent!, /a reply/);
+  assert.equal(readDraft("a"), "I run", "the unsent action is still there");
+  await down.close();
 
   // Edit works in both views: the old turn goes, the new words are sent in its place.
   for (const [mode, take] of [["chat", "Undo last turn"], ["cinematic", "Undo"]]) {
