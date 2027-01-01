@@ -31,6 +31,7 @@ const sent: string[] = [];
 let answerRewind = () => {};
 let storyRead = Promise.resolve();
 let storyDown = false;
+let listDown = false;
 let reply: string | ReadableStream = 'data: {"type":"token","text":"LEAKED"}\n\ndata: {"type":"done","id":9}\n\n';
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url.endsWith("/messages")) {
@@ -40,6 +41,10 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const turn = [["user", `${id} action`], ["assistant", `${id} reply`]];
     const rows = [...turn, ...turn]; // Two, so one is left to undo after the first undo.
     return Response.json({ messages: rows.map(([role, content], i) => ({ id: i + 1, role, content, scene: null })) });
+  }
+  if (url === "/api/campaigns" && !init?.method) {
+    if (listDown) return new Response("{}", { status: 500 });
+    return Response.json({ campaigns: [{ id: "a", title: "The old mill", updated_at: "2027-01-01T00:00:00Z" }] });
   }
   sent.push(`${url} ${init?.body}`);
   if (url.endsWith("/rewind")) {
@@ -327,6 +332,33 @@ async function main() {
     await press("Clear");
   }
   await app.close();
+
+  // An adventure list that never comes isn't an empty one: it says so, and a returning player stays one.
+  const { default: Home } = await import("../../app/page");
+  const { setTimeout: wait } = globalThis;
+  Object.assign(globalThis, { setTimeout: (go: () => void, ms = 0) => wait(go, Math.min(ms, 5)) }); // The list is asked for three times, seconds apart.
+  const known = "aidm:has-campaigns";
+  const alert = () => document.querySelector('main [role="alert"]')?.textContent ?? "";
+  for (const returning of [true, false]) {
+    listDown = true;
+    if (returning) localStorage.setItem(known, "1");
+    else localStorage.removeItem(known);
+    const home = await open(Home as never, {});
+    await pause();
+    await pause();
+    assert.match(alert(), /couldn't be loaded.*Try again/, `returning ${returning}`);
+    assert.equal(localStorage.getItem(known), returning ? "1" : null);
+    assert.equal(/Begin your first adventure/.test(document.body.textContent!), !returning, "the newcomer's form is only for a newcomer");
+    listDown = false;
+    await press("Try again");
+    await pause();
+    await pause();
+    assert.equal(alert(), "");
+    assert.match(document.body.textContent!, /The old mill/, "the adventures are back");
+    assert.equal(localStorage.getItem(known), "1");
+    await home.close();
+  }
+  globalThis.setTimeout = wait;
 }
 
 main().then(

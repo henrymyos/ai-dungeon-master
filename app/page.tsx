@@ -74,6 +74,8 @@ function PageInner() {
   const [campaigns, setCampaigns] = useState<CampaignListItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [listFailed, setListFailed] = useState(false);
+  const [listTry, setListTry] = useState(0);
   const [creating, setCreating] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [character, setCharacter] = useState<DmCharacter | null>(null);
@@ -92,6 +94,7 @@ function PageInner() {
     const body = (await res.json()) as { campaigns: CampaignListItem[] };
     const campaigns = body.campaigns.filter((c) => !goneRef.current.has(c.id));
     setCampaigns(campaigns);
+    setListFailed(false);
     return campaigns;
   }, []);
 
@@ -106,17 +109,20 @@ function PageInner() {
   const initialLoad = useRef<Promise<void> | null>(null);
   useEffect(() => {
     initialLoad.current = (async () => {
+      setLoading(true);
+      setListFailed(false);
       const list = await firstLoad(refresh, refreshUsage);
-      if (!list) toast.error("Your adventures couldn't be loaded. Nothing is lost: reload in a moment.");
+      if (!list) setListFailed(true);
       const last = readLast();
       if (list && list.length > 0) setActiveId((list.find((c) => c.id === last) ?? list[0]).id);
       setLoading(false);
     })();
-  }, [refresh, refreshUsage, toast]);
+  }, [refresh, refreshUsage, listTry]);
 
   useEffect(() => {
-    if (!loading) writeReturning(campaigns.length > 0);
-  }, [loading, campaigns.length]);
+    // An empty list that failed to load says nothing about this player: keep what is known.
+    if (!loading && (campaigns.length > 0 || !listFailed)) writeReturning(campaigns.length > 0);
+  }, [loading, listFailed, campaigns.length]);
 
   // Clear the sheet when the adventure changes (adjusting state during render, per React docs): until
   // the new one loads, or if it can't, the last hero's HP and gear would pass for this one's.
@@ -434,7 +440,15 @@ function PageInner() {
   // loading too (a cold /api/campaigns takes ~3 s). Once they have any
   // campaign, we drop back into the normal sidebar + chat layout.
   if (campaigns.length === 0 && (!loading || !returning)) {
-    return <LandingPage onCreate={newCampaign} creating={creating} />;
+    return (
+      <LandingPage
+        onCreate={newCampaign}
+        creating={creating}
+        returning={returning}
+        listFailed={listFailed}
+        onRetry={() => setListTry((n) => n + 1)}
+      />
+    );
   }
 
   return (
@@ -497,9 +511,15 @@ function PageInner() {
 function LandingPage({
   onCreate,
   creating,
+  returning,
+  listFailed,
+  onRetry,
 }: {
   onCreate: (payload?: NewAdventurePayload) => Promise<boolean>;
   creating: boolean;
+  returning: boolean;
+  listFailed: boolean;
+  onRetry: () => void;
 }) {
   return (
     <div className="min-h-dvh flex flex-col">
@@ -525,15 +545,30 @@ function LandingPage({
             scenes, and a living world that remembers your choices.
           </p>
         </div>
-        <div className="relative z-10 w-full">
-          <NewAdventureForm
-            inline
-            onCreate={onCreate}
-            ctaLabel={creating ? "Starting…" : "Begin adventure"}
-            title="Begin your first adventure"
-            subtitle="Tap a story or write your own world. Leave it blank and the DM picks."
-          />
-        </div>
+        {listFailed && (
+          <div role="alert" className="relative z-10 mb-5 text-center">
+            <p className="text-sm">Your adventures couldn&apos;t be loaded. Nothing is lost.</p>
+            <button
+              onClick={onRetry}
+              disabled={creating}
+              className="mt-3 min-h-(--tap) px-4 rounded-(--r-md) bg-[var(--accent)] text-zinc-950 text-sm font-medium hover:brightness-110 disabled:opacity-50 transition-all"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {/* Someone with adventures isn't offered a "first" one; a new visitor's form, and what they typed, stays. */}
+        {!(listFailed && returning) && (
+          <div className="relative z-10 w-full">
+            <NewAdventureForm
+              inline
+              onCreate={onCreate}
+              ctaLabel={creating ? "Starting…" : "Begin adventure"}
+              title="Begin your first adventure"
+              subtitle="Tap a story or write your own world. Leave it blank and the DM picks."
+            />
+          </div>
+        )}
         <p className="relative z-10 mt-6 text-xs text-[var(--muted)]">
           No login. Your progress is tied to this browser.
         </p>
