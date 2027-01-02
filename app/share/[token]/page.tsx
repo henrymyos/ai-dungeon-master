@@ -19,7 +19,8 @@ const loadShared = cache(async (token: string) => {
     .from("dm_campaigns")
     .select("id, title, summary")
     .eq("share_token", token)
-    .single();
+    .maybeSingle()
+    .throwOnError(); // An outage is an error page with Try again, not "no such link".
   return data;
 });
 
